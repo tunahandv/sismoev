@@ -103,12 +103,17 @@ def analyze(event, afad, previous=None, problems=None):
             "responseSchema": SCHEMA,
         },
     }
-    try:
-        r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
-                          headers={"x-goog-api-key": config.GEMINI_API_KEY},
-                          json=body, timeout=config.LLM_TIMEOUT_S)
-    except requests.RequestException as e:
-        raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
+    import time
+    for wait in (0, 5, 15):            # 429 = free-tier rate limit: wait and try again
+        time.sleep(wait)
+        try:
+            r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
+                              headers={"x-goog-api-key": config.GEMINI_API_KEY},
+                              json=body, timeout=config.LLM_TIMEOUT_S)
+        except requests.RequestException as e:
+            raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
+        if r.status_code not in (429, 503):
+            break
     if r.status_code != 200:
         raise LLMError(f"Gemini HTTP {r.status_code}: {r.text[:200]}")
     try:

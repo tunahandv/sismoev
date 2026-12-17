@@ -60,7 +60,8 @@ def check(answer, event, afad):
             problems.append(f"yasaklı ifade: '{phrase}'")
 
     if event.get("relay") != "KESIK" and re.search(
-            r"(elektrik|hat|güç|röle)\w*\s+(\w+\s+){0,3}(kesil|kapat|kapan)", text):
+            r"(elektrik|hat|güç|röle)\w*\s+(\w+\s+){0,3}"
+            r"(kesil|kapat|kapan)(?!m[ae]d|m[ae]m|m[ae]z|m[ıi]yor|ma\b|me\b)", text):
         problems.append("elektrik kesilmediği halde 'kesildi/kapatıldı' yazılmış")
 
     if not afad and re.search(r"afad\w*\s+(\w+\s+){0,2}(doğrula|kaydett|açıkla|bildirdi|teyit)", text):
