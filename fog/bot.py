@@ -21,6 +21,7 @@ import config
 import db
 import llm
 import notify
+import power
 import state
 
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -66,7 +67,8 @@ def text_status():
     lines = [f"📟 {config.HOME_NAME} ({dev})",
              f"Bağlantı: {'çevrim içi' if d.get('online', True) else 'KOPUK'}",
              f"Durum: {STATE_TR.get(d['state'], d['state'])}",
-             f"Elektrik hattı: {'KESİK' if d.get('relay') == 'KESIK' else 'açık'}"]
+             "Elektrik hattı: " + ("KESİK" + (f" ({power.since(time.time() - d['cut_since'])})" if d.get("cut_since") else "")
+                                   if d.get("relay") == "KESIK" else "açık")]
     if d["state"] == "ALARM":
         lines.append(f"Siren: {'susturuldu' if d.get('muted') else 'çalıyor'}"
                      + (f" (alarm {_ago(d['alarm_since'])} önce başladı)" if d.get("alarm_since") else ""))
@@ -160,8 +162,14 @@ def handle_text(chat_id, user, text):
             reply(chat_id, f"👪 Aile yoklaması başlatıldı: {len(config.FAMILY)} kişiye \"İyi misin?\" soruldu. "
                            "Cevaplar geldikçe özet güncellenecek.")
     elif intent == "elektrik_ac":
-        reply(chat_id, "⚡ Elektrik güvenlik nedeniyle uzaktan açılamaz. Evde biri hattı kontrol edip "
-                       "cihazdaki yeşil butona (B1) basarak açabilir.")
+        import power
+        d = state.get(_device()) if _device() else None
+        if not d or d.get("relay") != "KESIK":
+            reply(chat_id, "⚡ Elektrik şu an açık, bir şey yapmana gerek yok.")
+        else:
+            cut = f" Elektrik {power.since(time.time() - d['cut_since'])} kesik." if d.get("cut_since") else ""
+            reply(chat_id, "⚡ Elektrik güvenlik nedeniyle uzaktan açılamaz." + cut + "\n\n" + power.how_to_restore(),
+                  buttons=[("🏠 Evdekine haber ver", "home:x")] if power.at_home_ids() else None)
     elif intent == "yardim":
         reply(chat_id, HELP)
     else:
@@ -178,7 +186,10 @@ def handle_update(u, publish):
             return
         data = q.get("data", "")
         action, _, nonce = data.partition(":")
-        if action == "ci":                          # family check-in button
+        if action == "home":                        # ask the people at home to press B1
+            import power
+            result = power.ask_home(user)
+        elif action == "ci":                          # family check-in button
             import checkin
             status, _, cid = nonce.partition(":")
             result = checkin.answer(cid, str(q["from"]["id"]), status)

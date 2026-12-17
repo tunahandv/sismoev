@@ -98,8 +98,10 @@ def start(event_id=None):
         _active = {"id": cid, "event": event_id, "started": time.time(), "answers": {}}
     for uid in config.FAMILY:
         _ask(uid, cid, "🚨 Evde güçlü sarsıntı algılandı. İyi misin?\nAşağıdan durumunu seç.")
-    threading.Timer(config.CHECKIN_REMIND_S, remind, args=(cid,)).start()
-    threading.Timer(config.CHECKIN_CLOSE_S, close, args=(cid,)).start()
+    for delay, fn in ((config.CHECKIN_REMIND_S, remind), (config.CHECKIN_CLOSE_S, close)):
+        t = threading.Timer(delay, fn, args=(cid,))
+        t.daemon = True          # never keeps the program alive (Ctrl+C works)
+        t.start()
     print(f"[yoklama] başladı ({len(config.FAMILY)} kişi)")
     return cid
 

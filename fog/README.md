@@ -16,6 +16,7 @@ message, validates it and sends it to Telegram. Works without the ESP32 using `s
 | `bot.py` | Telegram bot: questions and remote siren mute (LLM intent → rules → confirm button) |
 | `checkin.py` | family check-in after an alarm: İyiyim / Yardım lazım / Evde değilim + LLM summary |
 | `aftershock.py` | aftershock summaries (code computes numbers, LLM writes, validator checks every number) |
+| `power.py` | power line after an alarm: 'power restored' message, reminders while cut, ask people at home to press B1 |
 | `state.py` | latest device state from MQTT |
 | `notify.py` | Telegram with an offline outbox |
 | `db.py` | SQLite event log and outbox |

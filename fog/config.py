@@ -49,6 +49,9 @@ TELEGRAM_ALLOWED_IDS |= set(FAMILY)
 CHECKIN_REMIND_S = int(_get("CHECKIN_REMIND_S", "300"))   # remind people who did not answer
 CHECKIN_CLOSE_S = int(_get("CHECKIN_CLOSE_S", "900"))     # final summary, check-in closed
 
+# Reminders while the power line stays cut (minutes)
+POWER_REMIND_MIN = [int(x) for x in _get("POWER_REMIND_MIN", "30,60,120,240").split(",") if x.strip()]
+
 # Remote siren mute is allowed only after the siren has sounded this long (people at home heard it).
 MUTE_MIN_ALARM_S = int(_get("MUTE_MIN_ALARM_S", "60"))
 MUTE_CONFIRM_S = 60   # the confirmation button expires after this

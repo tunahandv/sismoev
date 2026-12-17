@@ -23,6 +23,7 @@ import config
 import bot
 import notify
 import pipeline
+import power
 import state
 
 
@@ -75,7 +76,8 @@ def main():
             return
         if kind == "status":
             print(f"[{device}] durum: {data}")
-            state.update_status(device, data)
+            before = state.update_status(device, data)
+            power.on_status(device, before, data, msg.retain)
         elif kind == "event":
             # AFAD waits can take minutes, so each event runs in its own thread.
             threading.Thread(target=_safe_process, args=(device, data, publish), daemon=True).start()
@@ -93,6 +95,7 @@ def main():
         while True:
             time.sleep(30)
             notify.flush()
+            power.check_reminders()
     except KeyboardInterrupt:
         pass
     finally:

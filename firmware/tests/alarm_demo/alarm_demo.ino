@@ -268,7 +268,11 @@ void loop() {
     if (down != lastBtn[b] && millis() - lastChange[b] < 80) continue;   // ignore contact bounce
     if (down != lastBtn[b]) lastChange[b] = millis();
     if (down && !lastBtn[b]) {
-      if (b == 0) enterState(ST_NORMAL);
+      if (b == 0) {
+        // Safety: power is never restored while the ground is still shaking.
+        if (inEvent) Serial.println("B1: sarsinti suruyor, elektrik ACILMADI. Sarsinti bitince tekrar bas.");
+        else { Serial.println("B1: elektrik geri acildi"); enterState(ST_NORMAL); }
+      }
       if (b == 1) { Serial.println("B2: alarm testi"); enterState(ST_ALARM); }
       if (b == 2 && state == ST_ALARM) { muted = true; Serial.println("B3: siren susturuldu (elektrik kapali kalir)"); }
     }
