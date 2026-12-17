@@ -21,7 +21,15 @@ API = "https://servisnet.afad.gov.tr/apigateway/deprem/apiv2/event/filter"
 HOME_LAT = float(os.getenv("HOME_LAT", "38.49"))
 HOME_LON = float(os.getenv("HOME_LON", "27.70"))
 RADIUS_KM = float(os.getenv("AFAD_RADIUS_KM", "600"))  # search radius; felt_radius_km() filters
-TR = timezone(timedelta(hours=3))  # AFAD times are Turkey local time
+TR = timezone(timedelta(hours=3))  # Turkey local time, used only for display
+# AFAD apiv2 works in UTC: query parameters and the "date" field are UTC
+# (checked 2026-12-17: the same quakes appear in EMSC exactly 3 h "later" when read as TR time).
+
+
+def _utc_to_tr(text):
+    """AFAD 'date' (UTC, e.g. 2026-12-17T18:08:34) -> Turkey local time string."""
+    t = datetime.strptime(text[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc)
+    return t.astimezone(TR).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def distance_km(lat1, lon1, lat2, lon2):
@@ -54,8 +62,8 @@ def felt_radius_km(mag):
 def fetch_events(start, end, radius_km=RADIUS_KM, min_mag=None):
     """Events between start and end (aware datetimes) within radius_km of home."""
     params = {
-        "start": start.astimezone(TR).strftime("%Y-%m-%dT%H:%M:%S"),
-        "end": end.astimezone(TR).strftime("%Y-%m-%dT%H:%M:%S"),
+        "start": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
+        "end": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         "lat": HOME_LAT,
         "lon": HOME_LON,
         "maxrad": int(radius_km * 1000),  # metres
@@ -71,7 +79,7 @@ def fetch_events(start, end, radius_km=RADIUS_KM, min_mag=None):
         lat, lon = float(e.get("latitude", 0)), float(e.get("longitude", 0))
         events.append({
             "id": e.get("eventID"),
-            "time": e.get("date"),
+            "time": _utc_to_tr(e.get("date")),
             "magnitude": float(e.get("magnitude", 0)),
             "type": e.get("type"),
             "depth_km": float(e.get("depth", 0)),
