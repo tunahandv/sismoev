@@ -14,6 +14,7 @@ message, validates it and sends it to Telegram. Works without the ESP32 using `s
 | `llm.py` | Gemini call with a JSON schema |
 | `validate.py` | rejects LLM answers that break the rules |
 | `bot.py` | Telegram bot: questions and remote siren mute (LLM intent → rules → confirm button) |
+| `checkin.py` | family check-in after an alarm: İyiyim / Yardım lazım / Evde değilim + LLM summary |
 | `state.py` | latest device state from MQTT |
 | `notify.py` | Telegram with an offline outbox |
 | `db.py` | SQLite event log and outbox |

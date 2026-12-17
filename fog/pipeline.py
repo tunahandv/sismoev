@@ -11,6 +11,7 @@ import time
 from datetime import datetime, timezone
 
 import afad
+import checkin
 import config
 import db
 import llm
@@ -85,6 +86,8 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
         notify.send(f"🚨 SismoEv — {config.HOME_NAME}\n\n{late}Evde güçlü sarsıntı algılandı. "
                     "Seçili elektrik hattı kesildi" + ("" if late else ", siren çalıyor")
                     + ". AFAD kontrol ediliyor…", "acil")
+        if not late:
+            checkin.start(event.get("id"))
 
     if afad_override is not None:          # tests and simulator: skip the real AFAD call
         afad_match, afad_error = afad_override or None, None

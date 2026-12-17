@@ -90,3 +90,27 @@ def check(answer, event, afad):
             if num not in allowed:
                 problems.append(f"AFAD'ın vermediği bir büyüklük yazılmış: {num}")
     return problems
+
+
+def check_summary(text, members):
+    """Problems with an LLM family check-in summary (empty list = accepted)."""
+    if not isinstance(text, str) or not 10 <= len(text) <= 300:
+        return ["özet 10–300 karakter arası metin olmalı"]
+    t = _lower_tr(text)
+    problems = []
+    for m in members:
+        name = _lower_tr(m["ad"])
+        if name not in t:
+            problems.append(f"{m['ad']} özette yok")
+        elif m["durum"] == "yardim" and "yardım" not in t:
+            problems.append(f"{m['ad']} yardım istiyor ama özette yazmıyor")
+    if any(m["durum"] == "cevap_yok" for m in members) and not re.search(r"cevap|yanıt|ulaşıl", t):
+        problems.append("cevap vermeyenler belirtilmemiş")
+    if not any(m["durum"] == "yardim" for m in members) and re.search(r"yardım (istiyor|lazım|bekliyor)", t):
+        problems.append("kimse yardım istemediği halde yardım istendiği yazılmış")
+    for phrase in FORBIDDEN:
+        if phrase in t:
+            problems.append(f"yasaklı ifade: '{phrase}'")
+    if re.search(r"\d{4,}|https?://|www\.", t):
+        problems.append("telefon numarası ya da web adresi yazılmış")
+    return problems

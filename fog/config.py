@@ -36,6 +36,19 @@ TELEGRAM_CHAT_ID = _get("TELEGRAM_CHAT_ID")
 # Who may control the bot (comma-separated Telegram user/chat ids). Empty = TELEGRAM_CHAT_ID only.
 TELEGRAM_ALLOWED_IDS = {x.strip() for x in _get("TELEGRAM_ALLOWED_IDS").split(",") if x.strip()} or (
     {TELEGRAM_CHAT_ID} if TELEGRAM_CHAT_ID else set())
+# Family members for the check-in after an alarm: "telegram_id:Name,telegram_id:Name".
+# Each person must have pressed Start in the bot once. Empty = only TELEGRAM_CHAT_ID.
+FAMILY = {}
+for _item in _get("FAMILY").split(","):
+    if ":" in _item:
+        _id, _name = _item.split(":", 1)
+        FAMILY[_id.strip()] = _name.strip()
+if not FAMILY and TELEGRAM_CHAT_ID:
+    FAMILY = {TELEGRAM_CHAT_ID: "Ben"}
+TELEGRAM_ALLOWED_IDS |= set(FAMILY)
+CHECKIN_REMIND_S = int(_get("CHECKIN_REMIND_S", "300"))   # remind people who did not answer
+CHECKIN_CLOSE_S = int(_get("CHECKIN_CLOSE_S", "900"))     # final summary, check-in closed
+
 # Remote siren mute is allowed only after the siren has sounded this long (people at home heard it).
 MUTE_MIN_ALARM_S = int(_get("MUTE_MIN_ALARM_S", "60"))
 MUTE_CONFIRM_S = 60   # the confirmation button expires after this

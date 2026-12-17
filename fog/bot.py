@@ -85,7 +85,8 @@ def text_last_event():
 HELP = ("Merhaba! Şunları sorabilirsin:\n"
         "• \"Evde durum ne?\" — cihazın ve elektriğin durumu\n"
         "• \"Son olay neydi?\" — son sarsıntı ve AFAD sonucu\n"
-        "• \"Sireni sustur\" — alarm sırasında, evden uzaktayken (onay istenir)\n\n"
+        "• \"Sireni sustur\" — alarm sırasında, evden uzaktayken (onay istenir)\n"
+        "• \"Herkes iyi mi?\" — ailedeki herkese \"İyi misin?\" diye sorar\n\n"
         "Elektrik güvenlik nedeniyle yalnızca evdeki butonla geri açılabilir.")
 
 
@@ -146,6 +147,11 @@ def handle_text(chat_id, user, text):
         reply(chat_id, text_status())
     elif intent == "son_olay":
         reply(chat_id, text_last_event())
+    elif intent == "yoklama":
+        import checkin
+        checkin.start()
+        reply(chat_id, f"👪 Aile yoklaması başlatıldı: {len(config.FAMILY)} kişiye \"İyi misin?\" soruldu. "
+                       "Cevaplar geldikçe özet güncellenecek.")
     elif intent == "elektrik_ac":
         reply(chat_id, "⚡ Elektrik güvenlik nedeniyle uzaktan açılamaz. Evde biri hattı kontrol edip "
                        "cihazdaki yeşil butona (B1) basarak açabilir.")
@@ -163,8 +169,13 @@ def handle_update(u, publish):
         if str(q["from"]["id"]) not in config.TELEGRAM_ALLOWED_IDS and str(chat_id) not in config.TELEGRAM_ALLOWED_IDS:
             _api("answerCallbackQuery", callback_query_id=q["id"], text="Yetkin yok.")
             return
-        action, _, nonce = q.get("data", "").partition(":")
-        if action == "mute":
+        data = q.get("data", "")
+        action, _, nonce = data.partition(":")
+        if action == "ci":                          # family check-in button
+            import checkin
+            status, _, cid = nonce.partition(":")
+            result = checkin.answer(cid, str(q["from"]["id"]), status)
+        elif action == "mute":
             result = confirm_mute(nonce, user, publish)
         else:
             _pending.pop(nonce, None)
