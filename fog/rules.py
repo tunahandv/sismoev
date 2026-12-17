@@ -64,6 +64,22 @@ def afad_consistency(event, afad):
     return "deprem evde hissedilebilecek mesafede; evdeki ölçüm de sarsıntıyı doğruluyor"
 
 
+def natural_reason(event, cls):
+    """One plain sentence explaining the device decision (used by the template messages)."""
+    dur = (event.get("dur_ms") or 0) / 1000
+    hz = event.get("hz")
+    p1, p2 = event.get("m1_peak") or 0, event.get("m2_peak") or 0
+    agree = p1 and p2 and max(p1, p2) / min(p1, p2) < AGREE_RATIO
+    if cls == "yerel_titresim":
+        why = "sensörlerden biri diğerinden çok daha güçlü ölçtü" if p1 and p2 and not agree else "çok hızlı titreşti"
+        return f" Hareket yalnızca {_fmt(dur)} saniye sürdü ve {why}; bu, tek bir darbenin belirtisi."
+    if cls == "belirsiz" and dur and hz:
+        both = " ve iki sensör de benzer şiddet ölçtü" if agree else ""
+        return (f" Sarsıntı {_fmt(dur)} saniye sürdü, saniyede yaklaşık {_fmt(hz)} kez ileri geri salındı{both};"
+                " bu, deprem dalgasına benzer bir hareket.")
+    return ""
+
+
 def allowed_numbers(event, afad):
     """Every number that may appear in a message about this event."""
     vals = set()
@@ -127,11 +143,7 @@ def template_analysis(event, afad):
     else:
         msg = (f"Evdeki sensörler {VERDICT_TR[event['verdict']]} algıladı. "
                "AFAD'da şu an bu sarsıntıya ait bir kayıt yok; durum takip ediliyor.")
-    reasons = sensor_reasons(event)
-    if cls != "gercek_deprem" and reasons:
-        why = reasons[:2] if cls == "belirsiz" else [r for r in reasons if "kısa" in r or "yerel" in r or "hızlı" in r][:2]
-        if why:
-            msg += " Neden: " + "; ".join(r.split(": ")[0] if ": " in r and cls == "belirsiz" else r for r in why) + "."
+    msg += natural_reason(event, cls)
     if power_cut:
         msg += " Seçili elektrik hattı güvenlik için kesildi; yalnızca evdeki butonla geri açılabilir."
     advice = {

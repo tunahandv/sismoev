@@ -94,6 +94,11 @@ def check(answer, event, afad):
         if num.replace(",", ".") not in rules.allowed_numbers(event, afad):
             problems.append(f"sensör/AFAD verisinde olmayan sayı: {num}")
 
+    if re.search(r"\(en az|hz\)|: deprem|: çok kısa|sınırının üstünde|düzeyinde\b.*nedeniyle", text):
+        problems.append("gerekçe listesi kendi cümleleriyle yazılmamış, kopyalanmış")
+    if event["verdict"] == "SAHTE" and not afad and len(advice) > 1:
+        problems.append("sahte olayda tek bir 'işlem gerekmiyor' önerisi olmalı")
+
     if event.get("_artci") and "artçı" not in text:
         problems.append("bu bir artçı ama mesajda 'artçı' denmemiş")
 

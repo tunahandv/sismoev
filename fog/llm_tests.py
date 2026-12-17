@@ -77,6 +77,10 @@ BAD = [
      {"event_class": "gercek_deprem", "urgency": "uyari",
       "family_message": "AFAD Akhisar merkezli M3.9 büyüklüğünde bir deprem kaydetti; evde hafif sarsıntı algılandı.",
       "advice": ["Sakin olun."]}),
+    ("Gerekçe listesini kopyalamak", SAMPLES["hafif"], None,
+     {"event_class": "belirsiz", "urgency": "uyari",
+      "family_message": "Evdeki sensörler sarsıntı 2,1 sn sürdü: deprem için yeterince uzun (en az 1 sn) nedenleriyle hafif sarsıntı algıladı.",
+      "advice": ["Evdekileri arayın."]}),
     ("Eksik alan", SAMPLES["hafif"], None,
      {"event_class": "belirsiz", "family_message": "Evde hafif sarsıntı algılandı."}),
 ]

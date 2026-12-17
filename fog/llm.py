@@ -25,8 +25,10 @@ Kurallar:
 - event_class alanına, sana verilen "beklenen_sinif" değerini aynen yaz.
 - urgency alanını yalnızca "izinli_aciliyet" listesinden seç.
 - family_message: aileye gidecek 1-3 cümlelik sakin, net bir mesaj (en fazla 400 karakter).
-  Cihazın neden bu kararı verdiğini "neden_bu_karar" listesindeki en önemli 1-2 gerekçeyle sade dille açıkla
-  (ör. ne kadar sürdü, deprem dalgasına benziyor mu, iki sensör uyumlu mu). Yalnızca orada geçen sayıları kullan.
+  Cihazın neden bu kararı verdiğini "neden_bu_karar" listesindeki en önemli 1-2 gerekçeyle, KENDİ CÜMLELERİNLE
+  sade ve akıcı biçimde açıkla (ör. "Sarsıntı 2,1 saniye sürdü ve yavaşça ileri geri salındı; bu, deprem
+  dalgasına benzer bir hareket."). Listeyi kopyalama, parantez ya da iki nokta kullanma; yalnızca orada geçen sayıları kullan.
+- Cihaz kararı SAHTE ise advice yalnızca "Herhangi bir işlem yapmanıza gerek yok." gibi tek bir madde olsun.
   Ne algılandığını ve AFAD'ın ne dediğini söyle. Elektrik hattı kesildiyse bunu söyle;
   kesilmediyse elektrikle ilgili hiçbir şey yazma.
 - advice: 1-3 kısa, uygulanabilir öneri.
@@ -98,7 +100,8 @@ def build_prompt(event, afad):
         "tepe_ivme_m_s2": {"sensor1": event.get("m1_peak"), "sensor2": event.get("m2_peak")},
         "sure_s": round(event.get("dur_ms", 0) / 1000, 1),
         "baskin_frekans_hz": event.get("hz"),
-        "neden_bu_karar": rules.sensor_reasons(event),
+        "neden_bu_karar": [dict(zip(("olcum", "anlami"), r.split(": ", 1))) if ": " in r else {"olcum": r}
+                           for r in rules.sensor_reasons(event)],
         "elektrik_hatti": ("KESİLDİ (röle güvenlik için hattı kesti)" if event.get("relay") == "KESIK"
                            else "KESİLMEDİ (elektrik var, hiçbir şey kapatılmadı)"),
         "afad": ({"kaynak": afad.get("source", "AFAD"), "yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
