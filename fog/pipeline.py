@@ -39,7 +39,6 @@ def find_afad(detected_at, delays, start):
     for delay in delays:
         wait = start + delay - time.monotonic()
         if wait > 0:
-            _log(f"AFAD için {wait:.0f} s bekleniyor")
             time.sleep(wait)
         try:
             match = afad.verify(detected_at)
@@ -49,9 +48,9 @@ def find_afad(detected_at, delays, start):
             _log(error)
             continue
         if match:
-            _log(f"AFAD eşleşmesi: M{match['magnitude']:.1f} {match['place']} ({match['distance_km']:.0f} km)")
+            _log(f"{match.get('source', 'AFAD')} eşleşmesi ({delay} s): M{match['magnitude']:.1f} {match['place']} ({match['distance_km']:.0f} km)")
             return match, None
-        _log("AFAD: evde hissedilebilecek kayıt yok")
+        _log(f"AFAD/EMSC ({delay} s): evde hissedilebilecek kayıt yok")
     return None, error
 
 

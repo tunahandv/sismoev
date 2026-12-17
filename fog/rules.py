@@ -41,7 +41,7 @@ def template_analysis(event, afad):
     urg = max(allowed_urgency(event, afad), key=URGENCIES.index)
     power_cut = event.get("relay") == "KESIK"
     if cls == "gercek_deprem":
-        msg = (f"AFAD {afad['place']} merkezli M{afad['magnitude']:.1f} büyüklüğünde bir deprem kaydetti "
+        msg = (f"{afad.get('source', 'AFAD')} {afad['place']} merkezli M{afad['magnitude']:.1f} büyüklüğünde bir deprem kaydetti "
                f"(evimize yaklaşık {afad['distance_km']:.0f} km). Evdeki sensörler de sarsıntıyı algıladı.")
     elif cls == "yerel_titresim":
         msg = "Evdeki sensörler kısa bir darbe algıladı (vurma veya kapı çarpması gibi). Deprem değil, alarm verilmedi."

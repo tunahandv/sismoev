@@ -34,7 +34,7 @@ Kurallar:
 - Panik yaratma; korkutucu ya da abartılı ifade kullanma.
 - Cihaz kararı SAHTE ise bunun deprem olmadığını açıkça söyle; "deprem algılandı/oldu" deme.
 - AFAD kaydı yoksa "AFAD doğruladı/kaydetti/açıkladı" gibi ifadeler kullanma.
-- AFAD kaydı varsa yerini ve büyüklüğünü (verilen sayıyla aynen) mutlaka yaz.
+- AFAD kaydı varsa yerini ve büyüklüğünü (verilen sayıyla aynen) mutlaka yaz; kaynağı (AFAD ya da EMSC) doğru söyle.
 - Telefon numarası, web adresi, tarih ya da yıl yazma.
 
 Örnek (cihaz_karari HAFIF, AFAD kaydı yok, elektrik kesilmedi):
@@ -69,7 +69,7 @@ def build_prompt(event, afad):
         "baskin_frekans_hz": event.get("hz"),
         "elektrik_hatti": ("KESİLDİ (röle güvenlik için hattı kesti)" if event.get("relay") == "KESIK"
                            else "KESİLMEDİ (elektrik var, hiçbir şey kapatılmadı)"),
-        "afad": ({"yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
+        "afad": ({"kaynak": afad.get("source", "AFAD"), "yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
                   "evden_uzaklik_km": afad["distance_km"], "zaman": afad["time"]}
                  if afad else "AFAD'da bu zaman aralığında evde hissedilebilecek bir deprem kaydı yok"),
         "beklenen_sinif": rules.expected_class(event, afad),

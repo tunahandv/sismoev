@@ -80,24 +80,33 @@ def fetch_events(start, end, radius_km=RADIUS_KM, min_mag=None):
             "lat": lat,
             "lon": lon,
             "distance_km": round(distance_km(HOME_LAT, HOME_LON, lat, lon), 1),
+            "source": "AFAD",
         })
     return events
 
 
 def verify(detected_at, before_min=2, after_min=8):
-    """Best AFAD match for a local detection, or None.
+    """Best felt-at-home quake for a local detection, or None.
 
-    AFAD usually publishes a few minutes after the quake, so the fog service
-    calls this again a few times (e.g. at +2, +5, +10 min) before giving up.
+    Asks AFAD and EMSC; an AFAD match is preferred (official source), an EMSC match is used
+    while AFAD has not published yet. Raises only if BOTH sources are unreachable.
+    The fog service calls this repeatedly (AFAD_CHECK_DELAYS) until a match appears.
     """
-    events = fetch_events(detected_at - timedelta(minutes=before_min),
-                          detected_at + timedelta(minutes=after_min))
+    import emsc
+    start, end = detected_at - timedelta(minutes=before_min), detected_at + timedelta(minutes=after_min)
+    events, errors = [], []
+    for name, fetch in (("AFAD", fetch_events), ("EMSC", emsc.fetch_events)):
+        try:
+            events += fetch(start, end)
+        except Exception as e:
+            errors.append(f"{name}: {e.__class__.__name__}")
+    if len(errors) == 2:
+        raise ConnectionError("; ".join(errors))
     felt = [e for e in events if e["distance_km"] <= felt_radius_km(e["magnitude"])]
     if not felt:
         return None
-    events = felt
-    # Stronger and closer quakes are felt more; pick the one most likely felt at home.
-    return max(events, key=lambda e: e["magnitude"] - e["distance_km"] / 100)
+    # AFAD first, then the quake most likely felt at home (stronger and closer).
+    return max(felt, key=lambda e: (e["source"] == "AFAD", e["magnitude"] - e["distance_km"] / 100))
 
 
 if __name__ == "__main__":

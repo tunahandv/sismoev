@@ -8,6 +8,8 @@ message, validates it and sends it to Telegram. Works without the ESP32 using `s
 | `fog.py` | main program: MQTT client, one thread per event |
 | `pipeline.py` | steps for one event: log → quick alert → AFAD → LLM → validate → Telegram/MQTT |
 | `afad.py` | AFAD `apiv2/event/filter` query and "felt at home" match |
+| `emsc.py` | EMSC as second quake source (used while AFAD has not published) |
+| `latency.py` | measures how fast AFAD and EMSC publish quakes → `tests/latency.csv` |
 | `rules.py` | rule-based event class, allowed urgency, template messages |
 | `llm.py` | Gemini call with a JSON schema |
 | `validate.py` | rejects LLM answers that break the rules |
@@ -36,6 +38,8 @@ python notify.py                          Telegram test message
 python llm.py --models                    models your Gemini key can use
 python llm_tests.py                       5 LLM cases
 python afad.py 72                         AFAD events near home in the last 72 h
+python emsc.py 24                         EMSC events near home
+python latency.py                         publish-delay measurement (leave running)
 python fog.py                             real service (window 1)
 python simulate.py demo                   fake ESP32 over MQTT (window 2)
 python simulate.py cihaz                  fake ESP32 in ALARM, obeys the mute command
