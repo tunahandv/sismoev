@@ -62,9 +62,10 @@ HOME_NAME = _get("HOME_NAME", "Ev")
 # AFAD checks after a local detection, in seconds. AFAD usually publishes a quake a few
 # minutes after it happens, so the service asks again until it finds a match.
 # For a classroom demo a short list such as "0,20" keeps the wait short.
-# Default: every 20 s for the first 5 minutes, then at 7 and 10 minutes.
+# Default: every 20 s for the first 5 minutes, then every minute up to 15 minutes
+# (measured 2026-12-17: a small quake appeared in AFAD 6.7 min after it happened).
 AFAD_CHECK_DELAYS = [int(x) for x in _get(
-    "AFAD_CHECK_DELAYS", "0,20,40,60,80,100,120,140,160,180,200,220,240,260,280,300,420,600").split(",") if x.strip()]
+    "AFAD_CHECK_DELAYS", "0,20,40,60,80,100,120,140,160,180,200,220,240,260,280,300,360,420,480,540,600,660,720,780,840,900").split(",") if x.strip()]
 
 # Aftershock summaries after an AFAD-confirmed quake
 AFTERSHOCK_RADIUS_KM = float(_get("AFTERSHOCK_RADIUS_KM", "0"))   # 0 = by magnitude (aftershock.radius_km)
