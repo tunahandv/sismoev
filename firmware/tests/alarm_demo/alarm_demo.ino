@@ -1,5 +1,5 @@
 // SismoEv test 10 — alarm demo: event_logger detection + local alarm rules + OLED status screen.
-//   DEPREM - GUCLU : relay cuts the load (GPIO26 LOW), siren (GPIO27), red LED blinks
+//   DEPREM - GUCLU : relay cuts the load (GPIO26 released), siren (GPIO27), red LED blinks
 //                    -> stays until B1 (power restore). B3 mutes the siren only.
 //   DEPREM - HAFIF : yellow LED on + 3 short beeps, no power cut, clears after 15 s
 //   SAHTE          : yellow LED blinks twice, no sound
@@ -68,7 +68,15 @@ void enterState(State s) {
 void updateOutputs() {
   unsigned long now = millis();
   bool blink = (now / 300) % 2;
-  digitalWrite(RELAY, state == ST_ALARM ? LOW : HIGH);
+  // Relay module is LOW-level trigger and driven straight from the pin (no MOSFET):
+  // ON = OUTPUT LOW (IN pulled to GND), OFF = INPUT (module's own pull-up switches it off).
+  static int relayState = -1;
+  int want = state == ST_ALARM ? 0 : 1;   // 1 = load powered
+  if (want != relayState) {
+    relayState = want;
+    if (want) { pinMode(RELAY, OUTPUT); digitalWrite(RELAY, LOW); }
+    else      { pinMode(RELAY, INPUT); }
+  }
   digitalWrite(LED_G, state == ST_NORMAL ? HIGH : LOW);
   digitalWrite(LED_R, state == ST_ALARM ? blink : LOW);
   bool fakeBlink = (now - fakeMs < 1200) && ((now - fakeMs) / 300) % 2 == 0;
@@ -236,7 +244,7 @@ void setup() {
   }
   pinMode(BTN_RESTORE, INPUT_PULLUP); pinMode(BTN_TEST, INPUT_PULLUP); pinMode(BTN_MUTE, INPUT_PULLUP);
   pinMode(BUZZER, OUTPUT); digitalWrite(BUZZER, LOW);
-  pinMode(RELAY, OUTPUT);
+  pinMode(RELAY, INPUT);   // relay off until enterState() decides
   pinMode(LED_G, OUTPUT); pinMode(LED_Y, OUTPUT); pinMode(LED_R, OUTPUT);
   pinMode(SW, INPUT_PULLUP);
   analogSetPinAttenuation(PIEZO, ADC_11db);   // full 0-3.3 V range
