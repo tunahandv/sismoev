@@ -12,6 +12,7 @@ An answer is rejected (and the template message is used instead) when:
   * it mentions a magnitude while AFAD has no record, or a magnitude AFAD did not report.
 """
 import re
+import unicodedata
 
 import rules
 
@@ -24,7 +25,16 @@ FORBIDDEN = [
 
 
 def _lower_tr(text):
+    text = unicodedata.normalize("NFC", text)
     return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+_FOLD = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+
+
+def _fold(text):
+    """Lowercase without Turkish letters, so "Ayşe", "AYŞE" and "Ayse" compare equal."""
+    return _lower_tr(text).translate(_FOLD)
 
 
 def check(answer, event, afad):
@@ -67,7 +77,7 @@ def check(answer, event, afad):
     if not afad and re.search(r"afad\w*\s+(\w+\s+){0,2}(doğrula|kaydett|açıkla|bildirdi|teyit)", text):
         problems.append("AFAD kaydı yokken AFAD doğruladı/kaydetti denmiş")
     if event["verdict"] == "SAHTE" and not afad and re.search(
-            r"deprem\s+(algıla|oldu|meydana|yaşan|hissedil)", text):
+            r"deprem\s+(algılandı|algıladı|oldu|meydana geldi|yaşandı|hissedildi)\b", text):
         problems.append("sahte olaya deprem denmiş")
     if re.search(r"\d{4,}|https?://|www\.|\.com\b", text):
         problems.append("telefon numarası, yıl ya da web adresi yazılmış")
@@ -99,8 +109,7 @@ def check_summary(text, members):
     t = _lower_tr(text)
     problems = []
     for m in members:
-        name = _lower_tr(m["ad"])
-        if name not in t:
+        if _fold(m["ad"]) not in _fold(text):
             problems.append(f"{m['ad']} özette yok")
         elif m["durum"] == "yardim" and "yardım" not in t:
             problems.append(f"{m['ad']} yardım istiyor ama özette yazmıyor")
