@@ -1,4 +1,4 @@
-// SismoEv test 10 — alarm demo: event_logger detection + local alarm rules.
+// SismoEv test 10 — alarm demo: event_logger detection + local alarm rules + OLED status screen.
 //   DEPREM - GUCLU : relay cuts the load (GPIO26 LOW), siren (GPIO27), red LED blinks
 //                    -> stays until B1 (power restore). B3 mutes the siren only.
 //   DEPREM - HAFIF : yellow LED on + 3 short beeps, no power cut, clears after 15 s
@@ -22,6 +22,8 @@
 #include <Wire.h>
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
 
 // ---- starting thresholds (to be tuned from recorded data) ----
 const float START_THR   = 0.8;   // m/s2: shaking above this starts an event
@@ -43,6 +45,12 @@ float piezoBase = 0; bool piezoPrimed = false;
 int piezoPeak = 0;      // biggest spike during the current event
 const int BTN_RESTORE = 32, BTN_TEST = 33, BTN_MUTE = 14, BUZZER = 27, RELAY = 26;
 const int LED_G = 16, LED_Y = 17, LED_R = 4;
+Adafruit_SSD1306 oled(128, 64, &Wire, -1);
+bool oledOk = false;
+// last event, shown on the OLED
+char lastVerdict[24] = "-";
+float lastP1 = 0, lastP2 = 0; int lastPiezo = 0; unsigned long lastDur = 0, lastNo = 0;
+float liveLoud = 0;
 enum State { ST_NORMAL, ST_WARN, ST_ALARM };
 State state = ST_NORMAL;
 bool muted = false;
@@ -178,11 +186,40 @@ void finishEvent(unsigned long now) {
   for (int i = 0; i < 2; i++) if (ok[i] && !alive[i])
     Serial.printf("  (MPU #%d bu olayda veri vermedi, karara katilmadi)\n", i + 1);
 
+  const char *shortV = strncmp(verdict, "DEPREM - GUCLU", 14) == 0 ? "DEPREM GUCLU"
+                     : strncmp(verdict, "DEPREM - HAFIF", 14) == 0 ? "DEPREM HAFIF"
+                     : strncmp(verdict, "SENSOR", 6) == 0 ? "SENSOR YOK" : "SAHTE";
+  strncpy(lastVerdict, shortV, sizeof(lastVerdict) - 1);
+  lastP1 = tr[0].peak; lastP2 = tr[1].peak; lastPiezo = piezoPeak; lastDur = dur; lastNo = eventNo;
   if (strncmp(verdict, "DEPREM - GUCLU", 14) == 0) enterState(ST_ALARM);
   else if (strncmp(verdict, "DEPREM - HAFIF", 14) == 0) { if (state != ST_ALARM) enterState(ST_WARN); }
   else fakeMs = millis();
   Serial.printf("[%c] Olay %lu | sure %lu ms | tepe M1 %.1f M2 %.1f | ritim M1 %.1f Hz M2 %.1f Hz | anahtar %s | piezo %d | => %s\n",
                 label, eventNo, dur, tr[0].peak, tr[1].peak, hz[0], hz[1], swFired ? "evet" : "hayir", piezoPeak, verdict);
+}
+
+void drawOled() {
+  if (!oledOk) return;
+  oled.clearDisplay();
+  oled.setTextColor(SSD1306_WHITE);
+  oled.setTextSize(2);
+  oled.setCursor(0, 0);
+  if (state == ST_ALARM)     oled.print(muted ? "ALARM(S)" : "ALARM!");
+  else if (state == ST_WARN) oled.print("UYARI");
+  else                       oled.print("NORMAL");
+  oled.setTextSize(1);
+  oled.setCursor(0, 18);
+  oled.printf("Elektrik: %s", state == ST_ALARM ? "KESIK" : "ACIK");
+  oled.setCursor(0, 28);
+  oled.printf("Son #%lu: %s", lastNo, lastVerdict);
+  oled.setCursor(0, 38);
+  oled.printf("M1 %.1f M2 %.1f %lums", lastP1, lastP2, lastDur);
+  oled.setCursor(0, 48);
+  oled.printf("Piezo %d  Anlik %.1f", lastPiezo, liveLoud);
+  // live shaking bar (full width = 10 m/s2)
+  int w = (int)min(127.0f, liveLoud * 12.7f);
+  oled.fillRect(0, 59, w, 4, SSD1306_WHITE);
+  oled.display();
 }
 
 void setup() {
@@ -208,6 +245,9 @@ void setup() {
   Serial.println("Butonlar: B1 = elektrigi geri ac, B2 = alarm testi, B3 = sireni sustur");
   Serial.println("Etiket (istege bagli): Seri Monitore g / h / v yazip Enter");
   delay(3000);
+  Wire.beginTransmission(0x3C);
+  oledOk = Wire.endTransmission() == 0 && oled.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  Serial.println(oledOk ? "OLED OK" : "OLED YOK");
   enterState(ST_NORMAL);
 }
 
@@ -216,6 +256,9 @@ void loop() {
   const int pins[3] = {BTN_RESTORE, BTN_TEST, BTN_MUTE};
   for (int b = 0; b < 3; b++) {
     bool down = digitalRead(pins[b]) == LOW;
+    static unsigned long lastChange[3] = {0, 0, 0};
+    if (down != lastBtn[b] && millis() - lastChange[b] < 80) continue;   // ignore contact bounce
+    if (down != lastBtn[b]) lastChange[b] = millis();
     if (down && !lastBtn[b]) {
       if (b == 0) enterState(ST_NORMAL);
       if (b == 1) { Serial.println("B2: alarm testi"); enterState(ST_ALARM); }
@@ -259,6 +302,10 @@ void loop() {
     }
   }
   float loud = max(m[0], m[1]);
+  liveLoud = 0.8f * liveLoud + 0.2f * loud;
+  static unsigned long lastDraw = 0;
+  // a full screen update takes ~25 ms, so skip it while an event is being measured
+  if (!inEvent && now - lastDraw > 250) { lastDraw = now; drawOled(); }
 
   if (!inEvent && loud > START_THR) {
     inEvent = true; startMs = lastLoudMs = now; resetTracks();
