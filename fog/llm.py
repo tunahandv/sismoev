@@ -95,9 +95,14 @@ def analyze(event, afad):
 
 
 def list_models():
+    if not config.GEMINI_API_KEY:
+        raise SystemExit("GEMINI_API_KEY boş: ../.env dosyasını kontrol et")
+    k = config.GEMINI_API_KEY
+    print(f"Anahtar okundu: {k[:4]}…{k[-2:]} ({len(k)} karakter)")
     r = requests.get(f"{API}/models", headers={"x-goog-api-key": config.GEMINI_API_KEY},
                      params={"pageSize": 200}, timeout=15)
-    r.raise_for_status()
+    if r.status_code != 200:
+        raise SystemExit(f"Gemini HTTP {r.status_code}:\n{r.text[:600]}")
     for m in r.json().get("models", []):
         if "generateContent" in m.get("supportedGenerationMethods", []):
             print(m["name"].removeprefix("models/"))
