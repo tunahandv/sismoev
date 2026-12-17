@@ -21,7 +21,10 @@ const unsigned long QUIET_MS = 400;
 const unsigned long MIN_QUAKE_MS = 1000;  // shorter = knock
 const float MIN_HZ = 0.8, MAX_HZ = 12.0;  // quake-like rhythm
 const float SENSOR_AGREE = 1.0;           // both sensors must peak above this
-const float STRONG_PEAK  = 6.0;           // m/s2: above = strong, below = light
+const float STRONG_PEAK  = 3.5;           // m/s2: above = strong, below = light (set from labelled tests 2026-12-17)
+const float AGREE_RATIO  = 3.0;           // one sensor peaking >3x the other = glitch / local hit, not a quake
+const float GLITCH_DYN   = 60.0;          // m/s2: a jump this big in one sample is a bad I2C read (range is 8 g)
+const int   PIEZO_SOLO   = 800;           // piezo spike that is reported on its own (below = noise)
 const float CROSS_HYST   = 0.3;           // m/s2: minimum wiggle counted when measuring rhythm
 const float CROSS_FRAC   = 0.3;           // ...and at least this share of the event's peak
 
@@ -73,6 +76,10 @@ float readDyn(int i, float &dx, float &dy) {
   if (stuck) { dx = dy = 0; return 0; }   // ignore a dead sensor instead of reading its stale numbers
   Track &k = tr[i];
   if (!k.primed) { for (int j = 0; j < 3; j++) k.base[j] = v[j]; k.primed = true; }
+  {
+    float gx = v[0] - k.base[0], gy = v[1] - k.base[1], gz = v[2] - k.base[2];
+    if (sqrtf(gx * gx + gy * gy + gz * gz) > GLITCH_DYN) { dx = dy = 0; return 0; }   // corrupt read: skip it
+  }
   float d[3];
   for (int j = 0; j < 3; j++) {
     d[j] = v[j] - k.base[j];
@@ -121,8 +128,10 @@ void finishEvent(unsigned long now) {
   const char *verdict;
   if (nAlive == 0)                              verdict = "SENSOR YOK (kablolari kontrol et)";
   else if (dur < MIN_QUAKE_MS)                  verdict = "SAHTE (kisa darbe)";
-  else if (hzMain < MIN_HZ || hzMain > MAX_HZ)  verdict = "SAHTE (ritim uymuyor)";
   else if (!bothAgree)                          verdict = "SAHTE (sensorler uyusmuyor)";
+  else if (nAlive == 2 && max(tr[0].peak, tr[1].peak) > AGREE_RATIO * min(tr[0].peak, tr[1].peak))
+                                                verdict = "SAHTE (sensorler uyusmuyor)";
+  else if (hzMain < MIN_HZ || hzMain > MAX_HZ)  verdict = "SAHTE (ritim uymuyor)";
   else if (peakAvg >= STRONG_PEAK)              verdict = "DEPREM - GUCLU";
   else                                          verdict = "DEPREM - HAFIF";
   for (int i = 0; i < 2; i++) if (ok[i] && !alive[i])
@@ -184,7 +193,7 @@ void loop() {
   if (inEvent) piezoPeak = max(piezoPeak, spike);
   else piezoBase += 0.001f * (raw - piezoBase);   // resting level, updated only while quiet
   static unsigned long lastPiezoMsg = 0;
-  if (!inEvent && spike > 200 && millis() - lastPiezoMsg > 1000) {   // piezo felt something the MPUs did not
+  if (!inEvent && spike > PIEZO_SOLO && millis() - lastPiezoMsg > 1000) {   // piezo felt something the MPUs did not
     Serial.printf("  piezo tek basina: %d\n", spike);
     lastPiezoMsg = millis();
   }
