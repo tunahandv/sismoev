@@ -31,7 +31,16 @@ Kurallar:
 - AFAD kaydı yoksa deprem büyüklüğü, yer ya da sayı uydurma.
 - Binanın güvenli olduğunu, hasar olmadığını ya da artçı olmayacağını ASLA söyleme.
 - Elektriği, gazı ya da röleyi açmayı ASLA önerme; elektrik yalnızca evdeki fiziksel butonla açılır.
-- Panik yaratma; korkutucu ya da abartılı ifade kullanma."""
+- Panik yaratma; korkutucu ya da abartılı ifade kullanma.
+- Cihaz kararı SAHTE ise bunun deprem olmadığını açıkça söyle; "deprem algılandı/oldu" deme.
+- AFAD kaydı yoksa "AFAD doğruladı/kaydetti/açıkladı" gibi ifadeler kullanma.
+- AFAD kaydı varsa yerini ve büyüklüğünü (verilen sayıyla aynen) mutlaka yaz.
+- Telefon numarası, web adresi, tarih ya da yıl yazma.
+
+Örnek (cihaz_karari HAFIF, AFAD kaydı yok, elektrik kesilmedi):
+{"event_class": "belirsiz", "urgency": "uyari",
+ "family_message": "Evdeki sensörler kısa süreli hafif bir sarsıntı algıladı. AFAD'da şu an buna ait bir kayıt görünmüyor; sistem takip etmeye devam ediyor.",
+ "advice": ["Evdekilerle iletişime geçip durumlarını sorun.", "Resmi bilgileri AFAD'dan takip edin."]}"""
 
 SCHEMA = {
     "type": "OBJECT",
@@ -69,15 +78,27 @@ def build_prompt(event, afad):
     return "Olay bilgileri (JSON):\n" + json.dumps(facts, ensure_ascii=False, indent=2)
 
 
-def analyze(event, afad):
-    """Return the parsed LLM answer (dict). Raises LLMError on any failure."""
+def analyze(event, afad, previous=None, problems=None):
+    """Return the parsed LLM answer (dict). Raises LLMError on any failure.
+
+    previous/problems: a rejected earlier answer and why it was rejected; the model is
+    asked to correct it (one retry).
+    """
     if not config.GEMINI_API_KEY:
         raise LLMError("GEMINI_API_KEY tanımlı değil")
+    contents = [{"role": "user", "parts": [{"text": build_prompt(event, afad)}]}]
+    if previous is not None:
+        contents += [
+            {"role": "model", "parts": [{"text": json.dumps(previous, ensure_ascii=False)}]},
+            {"role": "user", "parts": [{"text": "Bu yanıt güvenlik kontrolünden geçmedi. Sorunlar:\n- "
+                                       + "\n- ".join(problems)
+                                       + "\nKurallara uyarak yanıtı düzelt ve yalnızca JSON döndür."}]},
+        ]
     body = {
         "systemInstruction": {"parts": [{"text": SYSTEM}]},
-        "contents": [{"role": "user", "parts": [{"text": build_prompt(event, afad)}]}],
+        "contents": contents,
         "generationConfig": {
-            "temperature": 0.3,
+            "temperature": 0.1,
             "responseMimeType": "application/json",
             "responseSchema": SCHEMA,
         },
@@ -95,6 +116,25 @@ def analyze(event, afad):
         return json.loads(text)
     except (KeyError, IndexError, ValueError) as e:
         raise LLMError(f"Gemini yanıtı okunamadı: {r.text[:200]}") from e
+
+
+def analyze_checked(event, afad, retries=1):
+    """LLM answer that passed validation, with up to `retries` corrections.
+
+    Returns (answer or None, attempts, problems of the last attempt).
+    None means: use the template message.
+    """
+    import validate
+    answer, problems = None, []
+    for attempt in range(1, retries + 2):
+        try:
+            answer = analyze(event, afad, answer, problems) if problems else analyze(event, afad)
+        except LLMError as e:
+            return None, attempt, [str(e)]
+        problems = validate.check(answer, event, afad)
+        if not problems:
+            return answer, attempt, []
+    return None, retries + 1, problems
 
 
 def list_models():

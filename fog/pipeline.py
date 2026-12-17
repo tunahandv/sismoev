@@ -16,7 +16,6 @@ import db
 import llm
 import notify
 import rules
-import validate
 
 
 def _log(msg):
@@ -57,16 +56,14 @@ def find_afad(detected_at, delays, start):
 
 
 def analyze(event, afad_match):
-    """LLM answer if it passes validation, otherwise the template. Returns (analysis, source, problems)."""
-    try:
-        answer = llm.analyze(event, afad_match)
-    except llm.LLMError as e:
-        _log(f"LLM hatası: {e} -> şablon")
-        return rules.template_analysis(event, afad_match), "template", [str(e)]
-    problems = validate.check(answer, event, afad_match)
-    if problems:
-        _log("LLM yanıtı reddedildi: " + "; ".join(problems) + " -> şablon")
+    """LLM answer if it passes validation (one correction allowed), otherwise the template.
+    Returns (analysis, source, problems)."""
+    answer, attempts, problems = llm.analyze_checked(event, afad_match)
+    if answer is None:
+        _log(f"LLM yanıtı kullanılamadı ({attempts}. deneme): " + "; ".join(problems) + " -> şablon")
         return rules.template_analysis(event, afad_match), "template", problems
+    if attempts > 1:
+        _log(f"LLM yanıtı {attempts}. denemede düzeldi")
     return answer, "llm", []
 
 

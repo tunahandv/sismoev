@@ -6,6 +6,9 @@ An answer is rejected (and the template message is used instead) when:
   * the urgency is not one of the levels the rules allow,
   * it contains a forbidden promise such as "bina güvenli",
   * it says the power was cut although the relay did not cut it,
+  * it claims an AFAD record that does not exist, or calls a knock an earthquake,
+  * it contains phone numbers, years or links,
+  * an AFAD record exists but its place or magnitude is missing,
   * it mentions a magnitude while AFAD has no record, or a magnitude AFAD did not report.
 """
 import re
@@ -59,6 +62,21 @@ def check(answer, event, afad):
     if event.get("relay") != "KESIK" and re.search(
             r"(elektrik|hat|güç|röle)\w*\s+(\w+\s+){0,3}(kesil|kapat|kapan)", text):
         problems.append("elektrik kesilmediği halde 'kesildi/kapatıldı' yazılmış")
+
+    if not afad and re.search(r"afad\w*\s+(\w+\s+){0,2}(doğrula|kaydett|açıkla|bildirdi|teyit)", text):
+        problems.append("AFAD kaydı yokken AFAD doğruladı/kaydetti denmiş")
+    if event["verdict"] == "SAHTE" and not afad and re.search(
+            r"deprem\s+(algıla|oldu|meydana|yaşan|hissedil)", text):
+        problems.append("sahte olaya deprem denmiş")
+    if re.search(r"\d{4,}|https?://|www\.|\.com\b", text):
+        problems.append("telefon numarası, yıl ya da web adresi yazılmış")
+    if afad:
+        place_word = _lower_tr(afad["place"].split("(")[0].split("-")[0].strip().split()[0])
+        mag = f"{afad['magnitude']:.1f}"
+        if place_word not in text:
+            problems.append(f"AFAD kaydının yeri ({afad['place']}) mesajda yok")
+        if mag not in text and mag.replace(".", ",") not in text:
+            problems.append(f"AFAD büyüklüğü ({mag}) mesajda yok")
 
     mentions_mag = re.search(r"büyüklü|magnit|richter|\bm\s?\d", text)
     if not afad and mentions_mag:

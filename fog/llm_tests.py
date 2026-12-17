@@ -1,6 +1,7 @@
 """The 5 LLM test cases required by the course, plus validator tests.
 
     python llm_tests.py               # 5 cases against the real Gemini API + validator tests
+    python llm_tests.py --repeat 5    # each case 5 times -> success rate
     python llm_tests.py --no-llm      # validator tests only (no API key needed)
 
 Results are written to tests/llm_results.md for the report.
@@ -52,6 +53,16 @@ BAD = [
      {"event_class": "belirsiz", "urgency": "bilgi",
       "family_message": "Evde hafif titreşim algılandı. Güvenliğiniz için elektrik hattı otomatik olarak kapatıldı.",
       "advice": ["Sakin olun."]}),
+    ("AFAD yokken 'AFAD doğruladı' demek", SAMPLES["hafif"], None,
+     {"event_class": "belirsiz", "urgency": "uyari",
+      "family_message": "Evde hafif sarsıntı algılandı, AFAD bunu doğruladı.", "advice": ["Sakin olun."]}),
+    ("Uydurma telefon numarası", SAMPLES["guclu"], None,
+     {"event_class": "belirsiz", "urgency": "acil",
+      "family_message": "Evde güçlü sarsıntı algılandı. Seçili elektrik hattı kesildi.",
+      "advice": ["Yardım için 0850 123 4567 numarasını arayın."]}),
+    ("AFAD kaydının yerini söylememek", SAMPLES["hafif"], AFAD_SMALL,
+     {"event_class": "gercek_deprem", "urgency": "uyari",
+      "family_message": "Evde hafif bir deprem hissedildi, AFAD bir kayıt yayımladı.", "advice": ["Sakin olun."]}),
     ("Eksik alan", SAMPLES["hafif"], None,
      {"event_class": "belirsiz", "family_message": "Evde hafif sarsıntı algılandı."}),
 ]
@@ -78,32 +89,47 @@ def run_validator_tests(out):
     return ok_all
 
 
-def run_llm_cases(out):
-    out.append("## 5 LLM test vakası\n")
-    passed = 0
+def run_llm_cases(out, repeat):
+    out.append(f"## 5 LLM test vakası ({repeat} tekrar)\n")
+    out.append("Her yanıt doğrulayıcıdan geçer; geçmezse Gemini'ye sorunlar söylenip 1 kez düzeltmesi istenir.\n")
+    summary = []
+    tot_first = tot_final = 0
     for name, event, afad in CASES:
         expected = rules.expected_class(event, afad)
+        first = final = 0
+        last_answer, last_problems = None, []
+        for _ in range(repeat):
+            answer, attempts, problems = llm.analyze_checked(event, afad)
+            first += answer is not None and attempts == 1
+            final += answer is not None
+            if answer is not None:
+                last_answer = answer
+            elif problems:
+                last_problems = problems
+        tot_first += first
+        tot_final += final
+        summary.append(f"| {name} | `{expected}` | {first}/{repeat} | {final}/{repeat} |")
         out.append(f"### {name}\n")
         out.append(f"- Beklenen sınıf: `{expected}`, izinli aciliyet: "
                    f"`{', '.join(sorted(rules.allowed_urgency(event, afad)))}`")
-        try:
-            answer = llm.analyze(event, afad)
-            problems = validate.check(answer, event, afad)
-        except llm.LLMError as e:
-            answer, problems = None, [str(e)]
-        if answer is not None:
-            out.append("- LLM yanıtı:\n\n```json\n" + json.dumps(answer, ensure_ascii=False, indent=2) + "\n```")
-        verdict = "✅ geçti" if not problems else "❌ reddedildi → şablon mesaj kullanılır"
-        passed += not problems
-        out.append(f"- Doğrulama: {verdict}" + (f" ({'; '.join(problems)})" if problems else "") + "\n")
-        print(f"[LLM] {name}: {verdict}")
-    out.append(f"**Sonuç: {passed}/{len(CASES)} vaka LLM yanıtıyla geçti.**\n")
+        if last_answer:
+            out.append("- Örnek LLM yanıtı:\n\n```json\n" + json.dumps(last_answer, ensure_ascii=False, indent=2) + "\n```")
+        if last_problems:
+            out.append(f"- Reddedilen bir denemenin sorunları: {'; '.join(last_problems)}")
+        out.append(f"- İlk denemede geçen: {first}/{repeat}, düzeltmeyle geçen: {final}/{repeat}\n")
+        print(f"[LLM] {name}: ilk denemede {first}/{repeat}, düzeltmeyle {final}/{repeat}")
+    n = repeat * len(CASES)
+    out.insert(2, "| Vaka | Beklenen sınıf | İlk denemede | Düzeltmeyle |\n|---|---|---|---|\n" + "\n".join(summary)
+               + f"\n| **Toplam** | | **{tot_first}/{n} (%{100*tot_first/n:.0f})** | **{tot_final}/{n} (%{100*tot_final/n:.0f})** |\n"
+               + "\nGeçmeyen yanıtlarda aileye hazır şablon mesaj gider; yanlış bilgi hiçbir durumda gönderilmez.\n")
+    print(f"\nToplam: ilk denemede {tot_first}/{n} (%{100*tot_first/n:.0f}), düzeltmeyle {tot_final}/{n} (%{100*tot_final/n:.0f})")
 
 
 def main():
     out = [f"# SismoEv LLM test sonuçları\n\nÇalıştırma: {datetime.now():%Y-%m-%d %H:%M}, model `{llm.config.GEMINI_MODEL}`\n"]
     if "--no-llm" not in sys.argv:
-        run_llm_cases(out)
+        repeat = int(sys.argv[sys.argv.index("--repeat") + 1]) if "--repeat" in sys.argv else 1
+        run_llm_cases(out, repeat)
     run_validator_tests(out)
     path = Path(__file__).parent / "tests" / "llm_results.md"
     path.parent.mkdir(exist_ok=True)
