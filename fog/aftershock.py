@@ -4,6 +4,9 @@
     AFTERSHOCK_RADIUS_KM of the epicentre and computes every number: count, largest,
     how many >= M3 / >= M4, how many in the last hour.
   * The LLM only turns these numbers into 1-3 calm sentences.
+  * Important aftershocks are sent at once, rule-based (no LLM, no waiting): those that can be
+    felt at home (afad.felt_radius_km) or are >= AFTERSHOCK_INSTANT_MAG. All the small ones only
+    go into the summary every AFTERSHOCK_EVERY_S, sent silently, so the family is not flooded.
   * validate.check_aftershock() rejects any number that is not in the computed facts,
     any prediction ("büyük deprem gelecek", "artçılar bitti") and the usual forbidden
     promises; then the template text is used.
@@ -160,24 +163,60 @@ def start(main):
     print(f"[artçı] izleniyor: M{main['magnitude']:.1f} {main['place']}")
 
 
+def is_important(e):
+    """Aftershock worth an instant message: felt at home, or big."""
+    return (e["distance_km"] <= afad.felt_radius_km(e["magnitude"])
+            or e["magnitude"] >= config.AFTERSHOCK_INSTANT_MAG)
+
+
+def instant_text(e):
+    felt = " Evde hissedilmiş olabilir." if e["distance_km"] <= afad.felt_radius_km(e["magnitude"]) else ""
+    return (f"📍 SismoEv — artçı: M{e['magnitude']:.1f}, {e['place']}, evimize {e['distance_km']:.0f} km "
+            f"({e['time'][11:16]}, {e.get('source', 'AFAD')}).{felt}")
+
+
 def _watch(a):
+    seen = {e["id"] for e in (_safe_fetch(a) or [])}            # already known when the watch started
+    last_summary = time.time()
     while time.time() < a["stop"] and _active is a:
-        time.sleep(config.AFTERSHOCK_EVERY_S)
-        try:
-            text, source, f = summary(a["main"])
-        except Exception as e:
-            print(f"[artçı] veri alınamadı: {e!r}")
+        time.sleep(config.AFTERSHOCK_POLL_S)
+        shocks = _safe_fetch(a)
+        if shocks is None:
             continue
-        if f.get("ana_depremden_buyuk"):                # a bigger quake: it becomes the main shock
+        bigger = [e for e in shocks if e["magnitude"] > a["main"]["magnitude"]]
+        if bigger:                                        # main shock was a foreshock
+            f = facts(a["main"], shocks)
+            text, source = _text(f)
             notify.send(format_message(text, source), "acil")
-            bigger = max((e for e in fetch_aftershocks(a["main"]) if e["magnitude"] > a["main"]["magnitude"]),
-                         key=lambda e: e["magnitude"])
-            a.update(main=bigger, last_count=0, stop=time.time() + config.AFTERSHOCK_FOR_S)
+            a.update(main=max(bigger, key=lambda e: e["magnitude"]), last_count=0,
+                     stop=time.time() + config.AFTERSHOCK_FOR_S)
+            seen = {e["id"] for e in shocks}
             continue
-        if f["artci_sayisi"] > a["last_count"]:        # only when there is something new
-            a["last_count"] = f["artci_sayisi"]
-            notify.send(format_message(text, source), "bilgi")
+        for e in shocks:                                  # instant, rule-based
+            if e["id"] not in seen and is_important(e):
+                notify.send(instant_text(e), "uyari")
+        seen |= {e["id"] for e in shocks}
+        if time.time() - last_summary >= config.AFTERSHOCK_EVERY_S and len(shocks) > a["last_count"]:
+            last_summary = time.time()
+            a["last_count"] = len(shocks)
+            text, source = _text(facts(a["main"], shocks))
+            notify.send(format_message(text, source), "bilgi")   # silent
     print("[artçı] izleme bitti")
+
+
+def _safe_fetch(a):
+    try:
+        return fetch_aftershocks(a["main"])
+    except Exception as e:
+        print(f"[artçı] veri alınamadı: {e!r}")
+        return None
+
+
+def _text(f):
+    try:
+        return llm_text(f), "llm"
+    except llm.LLMError:
+        return template_text(f), "template"
 
 
 def current():

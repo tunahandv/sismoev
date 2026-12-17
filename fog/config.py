@@ -66,6 +66,8 @@ AFAD_CHECK_DELAYS = [int(x) for x in _get(
 # Aftershock summaries after an AFAD-confirmed quake
 AFTERSHOCK_RADIUS_KM = float(_get("AFTERSHOCK_RADIUS_KM", "0"))   # 0 = by magnitude (aftershock.radius_km)
 AFTERSHOCK_EVERY_S = int(_get("AFTERSHOCK_EVERY_S", "900"))     # one summary every 15 min if there is news
+AFTERSHOCK_POLL_S = int(_get("AFTERSHOCK_POLL_S", "60"))        # how often new aftershocks are checked
+AFTERSHOCK_INSTANT_MAG = float(_get("AFTERSHOCK_INSTANT_MAG", "4.0"))  # this big -> instant alert
 AFTERSHOCK_FOR_S = int(_get("AFTERSHOCK_FOR_S", "21600"))       # keep watching for 6 hours
 
 DB_PATH = Path(_get("DB_PATH", str(Path(__file__).resolve().parent / "sismoev.db")))
