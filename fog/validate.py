@@ -141,7 +141,9 @@ def check_aftershock(text, f):
     t = _lower_tr(text)
     problems = []
     b = f.get("en_buyuk_artci")
-    mags = {f"{f['ana_deprem']['buyukluk']:.1f}"} | ({f"{b['buyukluk']:.1f}"} if b else set())
+    big = f.get("ana_depremden_buyuk")
+    mags = ({f"{f['ana_deprem']['buyukluk']:.1f}"} | ({f"{b['buyukluk']:.1f}"} if b else set())
+            | ({f"{big['buyukluk']:.1f}"} if big else set()))
     ints = {f["artci_sayisi"], f["m3_ve_ustu"], f["m4_ve_ustu"], f["son_1_saatte"], f["yaricap_km"],
             f["gecen_sure_dk"], f["gecen_sure_dk"] // 60, 1, 3, 4} | ({b["kac_dk_once"]} if b else set())
     for num in re.findall(r"\d+(?:[.,]\d+)?", t):
@@ -150,9 +152,12 @@ def check_aftershock(text, f):
             problems.append(f"verilerde olmayan sayı: {num}")
     if f"{f['ana_deprem']['buyukluk']:.1f}" not in t.replace(",", "."):
         problems.append("ana depremin büyüklüğü yazılmamış")
-    if f["artci_sayisi"] and str(f["artci_sayisi"]) not in re.findall(r"\d+", t):
+    if f["artci_sayisi"] and not big and str(f["artci_sayisi"]) not in re.findall(r"\d+", t):
         problems.append("artçı sayısı yazılmamış")
-    if b and f"{b['buyukluk']:.1f}" not in t.replace(",", "."):
+    if big:
+        if f"{big['buyukluk']:.1f}" not in t.replace(",", ".") or "büyük" not in t:
+            problems.append("ana depremden büyük deprem açıkça yazılmamış")
+    elif b and f"{b['buyukluk']:.1f}" not in t.replace(",", "."):
         problems.append("en büyük artçının büyüklüğü yazılmamış")
     if PREDICTION.search(t):
         problems.append("geleceğe dair tahmin yapılmış")

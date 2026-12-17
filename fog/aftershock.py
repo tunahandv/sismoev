@@ -31,14 +31,29 @@ _active = None    # {"main": event, "last_count": int, "stop": float}
 
 # ---- facts (all numbers come from here) ----------------------------------------------------
 
+def radius_km(mag):
+    """Aftershock zone around the epicentre: roughly the size of the fault that broke.
+
+    Small quakes break a short fault, so their aftershocks stay close; using one big fixed
+    radius would mix separate swarms (e.g. Kırkağaç and Sındırgı, about 50 km apart).
+    """
+    if config.AFTERSHOCK_RADIUS_KM > 0:
+        return config.AFTERSHOCK_RADIUS_KM
+    for limit, km in ((4, 10), (5, 20), (6, 40), (7, 80)):
+        if mag < limit:
+            return km
+    return 150
+
+
 def fetch_aftershocks(main, now=None):
     now = now or datetime.now(timezone.utc)
     t0 = afad.event_time(main)
     center = (main["lat"], main["lon"])
+    r = radius_km(main["magnitude"])
     try:
-        events = afad.fetch_events(t0, now, radius_km=config.AFTERSHOCK_RADIUS_KM, center=center)
+        events = afad.fetch_events(t0, now, radius_km=r, center=center)
     except Exception:
-        events = emsc.fetch_events(t0, now, radius_km=config.AFTERSHOCK_RADIUS_KM, center=center)
+        events = emsc.fetch_events(t0, now, radius_km=r, center=center)
     # everything after the main shock except the main shock itself
     return [e for e in events if afad.event_time(e) > t0 + timedelta(seconds=5) and e["id"] != main["id"]]
 
@@ -46,25 +61,35 @@ def fetch_aftershocks(main, now=None):
 def facts(main, shocks, now=None):
     now = now or datetime.now(timezone.utc)
     t0 = afad.event_time(main)
-    biggest = max(shocks, key=lambda e: e["magnitude"]) if shocks else None
-    last_hour = [e for e in shocks if afad.event_time(e) > now - timedelta(hours=1)]
-    return {
+    bigger = [e for e in shocks if e["magnitude"] > main["magnitude"]]     # main shock was a foreshock
+    after = [e for e in shocks if e["magnitude"] <= main["magnitude"]]
+    biggest = max(after, key=lambda e: e["magnitude"]) if after else None
+    last_hour = [e for e in after if afad.event_time(e) > now - timedelta(hours=1)]
+    f = {
         "ana_deprem": {"yer": main["place"], "buyukluk": round(main["magnitude"], 1)},
-        "kaynak": shocks[0].get("source", "AFAD") if shocks else main.get("source", "AFAD"),
+        "kaynak": after[0].get("source", "AFAD") if after else main.get("source", "AFAD"),
         "gecen_sure_dk": int((now - t0).total_seconds() // 60),
-        "yaricap_km": int(config.AFTERSHOCK_RADIUS_KM),
-        "artci_sayisi": len(shocks),
+        "yaricap_km": int(radius_km(main["magnitude"])),
+        "artci_sayisi": len(after),
         "en_buyuk_artci": ({"buyukluk": round(biggest["magnitude"], 1), "yer": biggest["place"],
                             "kac_dk_once": int((now - afad.event_time(biggest)).total_seconds() // 60)}
                            if biggest else None),
-        "m3_ve_ustu": sum(e["magnitude"] >= 3 for e in shocks),
-        "m4_ve_ustu": sum(e["magnitude"] >= 4 for e in shocks),
+        "m3_ve_ustu": sum(e["magnitude"] >= 3 for e in after),
+        "m4_ve_ustu": sum(e["magnitude"] >= 4 for e in after),
         "son_1_saatte": len(last_hour),
     }
+    if bigger:
+        b = max(bigger, key=lambda e: e["magnitude"])
+        f["ana_depremden_buyuk"] = {"buyukluk": round(b["magnitude"], 1), "yer": b["place"]}
+    return f
 
 
 def template_text(f):
     main = f"{f['ana_deprem']['yer']} merkezli M{f['ana_deprem']['buyukluk']:.1f} depremden bu yana"
+    if f.get("ana_depremden_buyuk"):
+        b = f["ana_depremden_buyuk"]
+        return (f"Dikkat: {f['ana_deprem']['yer']} merkezli M{f['ana_deprem']['buyukluk']:.1f} depremden sonra "
+                f"daha büyük bir deprem oldu: {b['yer']} merkezli M{b['buyukluk']:.1f}. Artık bu deprem izleniyor.")
     if not f["artci_sayisi"]:
         return f"{main} {f['yaricap_km']} km içinde artçı kaydedilmedi."
     b = f["en_buyuk_artci"]
@@ -85,6 +110,8 @@ Kurallar:
 - Ana depremin yerini ve büyüklüğünü, artçı sayısını ve en büyük artçının büyüklüğünü mutlaka yaz.
 - Gelecek hakkında tahmin yapma: "büyük deprem gelecek", "artçılar bitti/azalacak" gibi ifadeler YASAK.
 - Bina güvenliği ya da hasar hakkında yorum yapma.
+- "ana_depremden_buyuk" varsa: ilk cümlede ana depremden sonra DAHA BÜYÜK bir deprem olduğunu,
+  yerini ve büyüklüğünü yaz; artık o depremin izlendiğini söyle.
 Yalnızca JSON döndür: {"summary": "..."}"""
 
 SCHEMA = {"type": "OBJECT", "properties": {"summary": {"type": "STRING"}}, "required": ["summary"]}
@@ -141,6 +168,12 @@ def _watch(a):
         except Exception as e:
             print(f"[artçı] veri alınamadı: {e!r}")
             continue
+        if f.get("ana_depremden_buyuk"):                # a bigger quake: it becomes the main shock
+            notify.send(format_message(text, source), "acil")
+            bigger = max((e for e in fetch_aftershocks(a["main"]) if e["magnitude"] > a["main"]["magnitude"]),
+                         key=lambda e: e["magnitude"])
+            a.update(main=bigger, last_count=0, stop=time.time() + config.AFTERSHOCK_FOR_S)
+            continue
         if f["artci_sayisi"] > a["last_count"]:        # only when there is something new
             a["last_count"] = f["artci_sayisi"]
             notify.send(format_message(text, source), "bilgi")
@@ -165,13 +198,13 @@ def demo(hours):
         return
     # Main shock = the quake (M2.5+) followed by the most quakes within the radius:
     # that is the active sequence of the day (e.g. Sındırgı), not a lone offshore event.
-    def followers(m):
-        t0 = afad.event_time(m)
-        return sum(afad.event_time(e) > t0 and
-                   afad.distance_km(m["lat"], m["lon"], e["lat"], e["lon"]) <= config.AFTERSHOCK_RADIUS_KM
-                   for e in events)
-    candidates = [e for e in events if e["magnitude"] >= 2.5] or events
-    main = max(candidates, key=lambda e: (followers(e), e["magnitude"]))
+    def zone(m):
+        t0, r = afad.event_time(m), radius_km(m["magnitude"])
+        return [e for e in events if afad.event_time(e) > t0
+                and afad.distance_km(m["lat"], m["lon"], e["lat"], e["lon"]) <= r]
+    candidates = [e for e in events if e["magnitude"] >= 2.5
+                  and not any(x["magnitude"] > e["magnitude"] for x in zone(e))] or events
+    main = max(candidates, key=lambda e: (len(zone(e)), e["magnitude"]))
     print(f"Ana şok olarak seçildi: {main['time']} M{main['magnitude']:.1f} {main['place']} "
           f"({main['distance_km']:.0f} km)\n")
     text, source, f = summary(main, now, verbose=True)

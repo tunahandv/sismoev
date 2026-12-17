@@ -64,7 +64,7 @@ AFAD_CHECK_DELAYS = [int(x) for x in _get(
     "AFAD_CHECK_DELAYS", "0,20,40,60,80,100,120,140,160,180,200,220,240,260,280,300,420,600").split(",") if x.strip()]
 
 # Aftershock summaries after an AFAD-confirmed quake
-AFTERSHOCK_RADIUS_KM = float(_get("AFTERSHOCK_RADIUS_KM", "50"))
+AFTERSHOCK_RADIUS_KM = float(_get("AFTERSHOCK_RADIUS_KM", "0"))   # 0 = by magnitude (aftershock.radius_km)
 AFTERSHOCK_EVERY_S = int(_get("AFTERSHOCK_EVERY_S", "900"))     # one summary every 15 min if there is news
 AFTERSHOCK_FOR_S = int(_get("AFTERSHOCK_FOR_S", "21600"))       # keep watching for 6 hours
 
