@@ -64,7 +64,7 @@ def main():
             print(f"[{device}] {'çevrim içi' if online else 'BAĞLANTI KOPTU'}")
             was = (state.get(device) or {}).get("online", True)
             state.update_online(device, online)
-            if was and not online:
+            if was and not online and not msg.retain:   # retained = old news from before we started
                 notify.send(f"📵 SismoEv — {config.HOME_NAME}: cihazla bağlantı koptu. "
                             "Evdeki koruma (röle, siren) internetsiz de çalışmaya devam eder.", "uyari")
             return
