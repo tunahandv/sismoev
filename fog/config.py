@@ -26,8 +26,8 @@ TOPIC_ROOT = _get("MQTT_TOPIC_ROOT", "sismoev")
 
 # LLM (Gemini)
 GEMINI_API_KEY = _get("GEMINI_API_KEY")
-GEMINI_MODEL = _get("GEMINI_MODEL", "gemini-flash-latest")
-LLM_TIMEOUT_S = float(_get("LLM_TIMEOUT_S", "20"))
+GEMINI_MODEL = _get("GEMINI_MODEL", "gemini-flash-lite-latest")
+LLM_TIMEOUT_S = float(_get("LLM_TIMEOUT_S", "45"))
 
 # Telegram
 TELEGRAM_BOT_TOKEN = _get("TELEGRAM_BOT_TOKEN")

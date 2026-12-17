@@ -6,6 +6,7 @@ The answer is always checked by validate.check(); the LLM never controls hardwar
 
 Run directly to list the models your API key can use:
     python llm.py --models
+    python llm.py --ping        # one test call, shows how long it takes
 """
 import json
 import sys
@@ -108,8 +109,25 @@ def list_models():
             print(m["name"].removeprefix("models/"))
 
 
+def ping():
+    """One real call with a sample event; prints how long it took."""
+    import time
+    event = {"id": 0, "verdict": "HAFIF", "m1_peak": 1.7, "m2_peak": 1.5, "dur_ms": 2100,
+             "hz": 2.6, "relay": "ACIK"}
+    print(f"Model: {config.GEMINI_MODEL}, zaman aşımı {config.LLM_TIMEOUT_S:.0f} s")
+    t = time.monotonic()
+    try:
+        answer = analyze(event, None)
+        print(f"Yanıt {time.monotonic() - t:.1f} s'de geldi:")
+        print(json.dumps(answer, ensure_ascii=False, indent=2))
+    except LLMError as e:
+        print(f"{time.monotonic() - t:.1f} s sonra hata: {e}")
+
+
 if __name__ == "__main__":
     if "--models" in sys.argv:
         list_models()
+    elif "--ping" in sys.argv:
+        ping()
     else:
         print(__doc__)
