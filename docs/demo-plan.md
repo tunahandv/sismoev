@@ -41,14 +41,26 @@ Demo mode (`DEMO_MODE=1` in `.env`), so nobody waits:
 ## Demo scenario mode (fog service, `DEMO_SCENARIO=1`)
 
 No real earthquake happens during the presentation, so AFAD would always answer "no record".
-With `DEMO_SCENARIO=1` in `.env` the fog service plays a clearly labelled scenario on top of the
-three real shaking trials. **The device decisions (relay, siren, fake detection) are unchanged.**
+With `DEMO_SCENARIO=1` a **strong shake** gets a clearly labelled fake AFAD main shock, so the
+whole main-earthquake chain can be shown. **Device decisions (relay, siren, fake detection) are unchanged.**
 
-| Trial | Device (sensors + rules) | Fog / LLM in demo mode |
+| Trial | Device (sensors + rules) | Fog / LLM |
 |---|---|---|
-| 1. Strong shake 3–4 s | GÜÇLÜ → relay cut, siren, red LED | "(DEMO) AFAD M5.6 Akhisar" match, family check-in, aftershock watch starts |
-| 2. Gentle shake ≥ 2 s | HAFİF → yellow LED | "(DEMO) M3.9 — aftershock of the M5.6"; home shaking compared with the main shock |
-| 3. Knock on the table | SAHTE → no alarm | "Not an earthquake": short impulse, high frequency, sensors disagree |
+| 1. Strong shake 3–4 s | GÜÇLÜ → relay cut, siren, red LED (< 1 s) | main-quake chain below |
+| 2. Gentle shake ≥ 2 s | HAFİF → yellow LED | real AFAD asked → "no record"; LLM explains from sensor data only |
+| 3. Knock on the table | SAHTE → no alarm | "not an earthquake": short impulse, high frequency, sensors disagree |
 
-Every demo Telegram message starts with "🎓 DEMO SENARYOSU — AFAD kaydı canlandırmadır".
-Rehearse without hardware: `DEMO_SCENARIO=1` then `python fog.py` + `python simulate.py senaryo`.
+Main-quake chain (trial 1), as the family sees it on Telegram:
+
+| Time | Message | Made by |
+|---|---|---|
+| ~1 s | 🚨 "Strong shaking at home, power line cut, siren on, AFAD being checked" | rules |
+| ~1 s | 👪 "Are you OK?" [I'm OK] [Need help] [Not home] | rules |
+| ~10 s | 🎓 DEMO · "AFAD (DEMO) Akhisar M5.6, 49 km; consistent with the strong shaking measured at home; power cut, restore only with the button" + advice | LLM, validated |
+| on answers | 👪 family summary ("Tunahan is fine, Ayşe has not answered yet") | LLM, validated |
+| on request | "sireni sustur" → confirm button → siren muted, power stays cut | LLM intent → rules → user |
+| at the end | B1 on the device restores power | person at home |
+
+Every demo message starts with "🎓 DEMO SENARYOSU — AFAD kaydı canlandırmadır".
+`DEMO_AFTERSHOCKS=1` additionally turns later shakes into aftershocks of the demo quake (optional).
+Rehearse without hardware: `DEMO_SCENARIO=1`, then `python fog.py` + `python simulate.py senaryo`.

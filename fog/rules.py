@@ -50,6 +50,20 @@ def sensor_reasons(event):
     return reasons
 
 
+def afad_consistency(event, afad):
+    """Does the AFAD record explain what the home sensors measured? (computed by code)"""
+    import afad as _afad
+    felt_km = _afad.felt_radius_km(afad["magnitude"])
+    top = max(event.get("m1_peak") or 0, event.get("m2_peak") or 0)
+    if afad["distance_km"] > felt_km:
+        return "AFAD kaydı evde hissedilemeyecek kadar uzak; ev ölçümü başka bir sebepten olabilir"
+    if afad["magnitude"] >= 5 and top >= STRONG_PEAK:
+        return "bu büyüklük ve mesafedeki bir deprem evde güçlü hissedilir; evdeki güçlü ölçümle uyumlu"
+    if afad["magnitude"] < 5 and top < STRONG_PEAK:
+        return "bu büyüklük ve mesafedeki bir deprem evde hafif hissedilir; evdeki hafif ölçümle uyumlu"
+    return "deprem evde hissedilebilecek mesafede; evdeki ölçüm de sarsıntıyı doğruluyor"
+
+
 def allowed_numbers(event, afad):
     """Every number that may appear in a message about this event."""
     vals = set()
@@ -102,7 +116,8 @@ def template_analysis(event, afad):
     power_cut = event.get("relay") == "KESIK"
     if cls == "gercek_deprem":
         msg = (f"{afad.get('source', 'AFAD')} {afad['place']} merkezli M{afad['magnitude']:.1f} büyüklüğünde bir deprem kaydetti "
-               f"(evimize yaklaşık {afad['distance_km']:.0f} km). Evdeki sensörler de sarsıntıyı algıladı.")
+               f"(evimize yaklaşık {afad['distance_km']:.0f} km). Evdeki sensörler de sarsıntıyı algıladı; "
+               f"{afad_consistency(event, afad)}.")
         if event.get("_artci"):
             a = event["_artci"]
             msg += (f" Bu, {a['ana_deprem']['yer']} merkezli M{a['ana_deprem']['buyukluk']:.1f} depremin artçısı"

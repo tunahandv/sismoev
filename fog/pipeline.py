@@ -73,14 +73,15 @@ DEMO_MAIN = {"magnitude": 5.6, "type": "Mw", "depth_km": 11.0, "place": "Akhisar
 
 
 def demo_match(event):
-    """Classroom demo only: a strong shake = labelled fake M5.6 main shock; later light or strong
-    shakes = its aftershocks. A knock (SAHTE) never gets a record."""
+    """Classroom demo only. A strong shake = labelled fake M5.6 main shock. A light shake asks the
+    real AFAD (normally "no record"), unless DEMO_AFTERSHOCKS makes it an aftershock.
+    A knock (SAHTE) never gets a record."""
     if event["verdict"] == "SAHTE":
         return None
     import afad as _afad
     now = datetime.now(timezone.utc).astimezone(_afad.TR).strftime("%Y-%m-%dT%H:%M:%S")
     a = aftershock._active
-    if a and a["main"].get("source") == "AFAD (DEMO)":
+    if config.DEMO_AFTERSHOCKS and a and a["main"].get("source") == "AFAD (DEMO)":
         mag = 3.9 if event["verdict"] == "HAFIF" else 4.6
         from datetime import timedelta
         t = max(datetime.now(timezone.utc), _afad.event_time(a["main"]) + timedelta(seconds=10))
@@ -120,6 +121,8 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     demo = demo_match(event) if config.DEMO_SCENARIO else None
     if demo:
         afad_override = demo
+        _log(f"DEMO: AFAD kontrol ediliyor ({config.DEMO_AFAD_DELAY_S} s)")
+        time.sleep(config.DEMO_AFAD_DELAY_S)
         _log(f"DEMO senaryosu: M{demo['magnitude']:.1f} {demo['place']}")
     if afad_override is not None:          # tests, simulator, demo: skip the real AFAD call
         afad_match, afad_error = afad_override or None, None

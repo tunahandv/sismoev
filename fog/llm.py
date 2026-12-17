@@ -37,6 +37,7 @@ Kurallar:
 - Cihaz kararı SAHTE ise bunun deprem olmadığını açıkça söyle; "deprem algılandı/oldu" deme.
 - AFAD kaydı yoksa "AFAD doğruladı/kaydetti/açıkladı" gibi ifadeler kullanma.
 - AFAD kaydı varsa yerini ve büyüklüğünü (verilen sayıyla aynen) mutlaka yaz; kaynağı (AFAD ya da EMSC) doğru söyle.
+  "afad_ile_ev_olcumu" verildiyse AFAD kaydının evdeki ölçümle uyumlu olup olmadığını bir cümleyle söyle.
 - Telefon numarası, web adresi, tarih ya da yıl yazma.
 - "artci_bilgisi" varsa: bu sarsıntının, ana depremin (yer ve büyüklüğüyle) ARTÇISI olduğunu söyle.
   "karsilastirma" verildiyse evde hissedilen sarsıntıyı ana depremle bu ifadeyle kıyasla; yeni sayı üretme.
@@ -103,6 +104,7 @@ def build_prompt(event, afad):
         "afad": ({"kaynak": afad.get("source", "AFAD"), "yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
                   "evden_uzaklik_km": afad["distance_km"], "zaman": afad["time"]}
                  if afad else "AFAD'da bu zaman aralığında evde hissedilebilecek bir deprem kaydı yok"),
+        **({"afad_ile_ev_olcumu": rules.afad_consistency(event, afad)} if afad else {}),
         **({"artci_bilgisi": event["_artci"]} if event.get("_artci") else {}),
         "beklenen_sinif": rules.expected_class(event, afad),
         "izinli_aciliyet": sorted(rules.allowed_urgency(event, afad), key=rules.URGENCIES.index),

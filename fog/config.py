@@ -74,5 +74,7 @@ AFTERSHOCK_FOR_S = int(_get("AFTERSHOCK_FOR_S", "21600"))       # keep watching 
 # labelled fake AFAD record (DEMO) and the next light shakes become its aftershocks.
 # Safety decisions (relay, siren, fake detection) do not change. Never enable this in real use.
 DEMO_SCENARIO = _get("DEMO_SCENARIO", "0") == "1"
+DEMO_AFAD_DELAY_S = int(_get("DEMO_AFAD_DELAY_S", "10"))   # "AFAD is being checked..." pause, for a natural order
+DEMO_AFTERSHOCKS = _get("DEMO_AFTERSHOCKS", "0") == "1"   # later shakes become aftershocks of the demo quake
 
 DB_PATH = Path(_get("DB_PATH", str(Path(__file__).resolve().parent / "sismoev.db")))
