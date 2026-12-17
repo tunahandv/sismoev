@@ -5,6 +5,7 @@ Over MQTT (fog.py must be running in another window):
     python simulate.py hafif
     python simulate.py guclu
     python simulate.py demo            # sahte, hafif, guclu one after another (the 3-trial demo)
+    python simulate.py senaryo         # guclu, hafif, sahte (order of the classroom demo; use DEMO_SCENARIO=1)
     python simulate.py cihaz           # fake ESP32 that stays in ALARM and obeys the mute command
 
 Without MQTT (runs the whole pipeline right here, no broker needed):
@@ -38,7 +39,7 @@ def parse_afad(text):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("kind", choices=[*SAMPLES, "demo", "cihaz"])
+    ap.add_argument("kind", choices=[*SAMPLES, "demo", "senaryo", "cihaz"])
     ap.add_argument("--offline", action="store_true", help="run the pipeline here, no MQTT")
     ap.add_argument("--afad", help='offline only: fake AFAD match "büyüklük,yer,uzaklık_km"')
     ap.add_argument("--device", default="sim01")
@@ -46,7 +47,7 @@ def main():
 
     if args.kind == "cihaz":
         return fake_device(args.device)
-    kinds = ["sahte", "hafif", "guclu"] if args.kind == "demo" else [args.kind]
+    kinds = {"demo": ["sahte", "hafif", "guclu"], "senaryo": ["guclu", "hafif", "sahte"]}.get(args.kind, [args.kind])
     events = [{**SAMPLES[k], "id": i + 1} for i, k in enumerate(kinds)]
 
     if args.offline:

@@ -70,4 +70,9 @@ AFTERSHOCK_POLL_S = int(_get("AFTERSHOCK_POLL_S", "60"))        # how often new 
 AFTERSHOCK_INSTANT_MAG = float(_get("AFTERSHOCK_INSTANT_MAG", "4.0"))  # this big -> instant alert
 AFTERSHOCK_FOR_S = int(_get("AFTERSHOCK_FOR_S", "21600"))       # keep watching for 6 hours
 
+# Classroom demo: no real quake happens during the presentation, so a strong shake gets a clearly
+# labelled fake AFAD record (DEMO) and the next light shakes become its aftershocks.
+# Safety decisions (relay, siren, fake detection) do not change. Never enable this in real use.
+DEMO_SCENARIO = _get("DEMO_SCENARIO", "0") == "1"
+
 DB_PATH = Path(_get("DB_PATH", str(Path(__file__).resolve().parent / "sismoev.db")))

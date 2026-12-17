@@ -68,6 +68,33 @@ def analyze(event, afad_match):
     return answer, "llm", []
 
 
+DEMO_MAIN = {"magnitude": 5.6, "type": "Mw", "depth_km": 11.0, "place": "Akhisar (Manisa)",
+             "lat": 38.92, "lon": 27.84, "source": "AFAD (DEMO)"}
+
+
+def demo_match(event):
+    """Classroom demo only: a strong shake = labelled fake M5.6 main shock; later light or strong
+    shakes = its aftershocks. A knock (SAHTE) never gets a record."""
+    if event["verdict"] == "SAHTE":
+        return None
+    import afad as _afad
+    now = datetime.now(timezone.utc).astimezone(_afad.TR).strftime("%Y-%m-%dT%H:%M:%S")
+    a = aftershock._active
+    if a and a["main"].get("source") == "AFAD (DEMO)":
+        mag = 3.9 if event["verdict"] == "HAFIF" else 4.6
+        from datetime import timedelta
+        t = max(datetime.now(timezone.utc), _afad.event_time(a["main"]) + timedelta(seconds=10))
+        now = t.astimezone(_afad.TR).strftime("%Y-%m-%dT%H:%M:%S")
+        e = {**DEMO_MAIN, "id": f"DEMO-A{int(time.time())}", "time": now, "magnitude": mag,
+             "lat": DEMO_MAIN["lat"] + 0.03, "lon": DEMO_MAIN["lon"] + 0.04}
+    elif event["verdict"] == "GUCLU":
+        e = {**DEMO_MAIN, "id": f"DEMO-M{int(time.time())}", "time": now}
+    else:
+        return None
+    e["distance_km"] = round(_afad.distance_km(_afad.HOME_LAT, _afad.HOME_LON, e["lat"], e["lon"]), 1)
+    return e
+
+
 def process(device, raw_event, publish=None, delays=None, afad_override=None):
     """Handle one event end to end. `publish(subtopic, dict)` sends back over MQTT if given."""
     start = time.monotonic()
@@ -90,7 +117,11 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
         if not late:
             checkin.start(event.get("id"))
 
-    if afad_override is not None:          # tests and simulator: skip the real AFAD call
+    demo = demo_match(event) if config.DEMO_SCENARIO else None
+    if demo:
+        afad_override = demo
+        _log(f"DEMO senaryosu: M{demo['magnitude']:.1f} {demo['place']}")
+    if afad_override is not None:          # tests, simulator, demo: skip the real AFAD call
         afad_match, afad_error = afad_override or None, None
     else:
         delays = config.AFAD_CHECK_DELAYS if delays is None else delays
@@ -110,7 +141,7 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     if publish:
         publish(f"{device}/analysis", analysis)
     db.finish_event(row, afad_match, analysis, source)
-    if afad_match and afad_override is None and not ctx:   # new AFAD-confirmed quake: watch its aftershocks
+    if afad_match and not ctx and (afad_override is None or demo):   # new confirmed quake: watch aftershocks
         aftershock.start(afad_match, event)
     _log(f"bitti: {analysis['event_class']} / {analysis['urgency']} ({source})")
     return analysis, problems

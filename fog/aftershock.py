@@ -190,6 +190,9 @@ def start(main, home_event=None):
             return
         _active = {"main": main, "last_count": 0, "stop": time.time() + config.AFTERSHOCK_FOR_S,
                    "home_peak": peak(home_event) if home_event else None}
+    if main.get("source") == "AFAD (DEMO)":
+        print(f"[artçı] DEMO ana şoku: M{main['magnitude']:.1f} (gerçek AFAD sorgulanmaz)")
+        return
     threading.Thread(target=_watch, args=(_active,), daemon=True).start()
     print(f"[artçı] izleniyor: M{main['magnitude']:.1f} {main['place']}")
 

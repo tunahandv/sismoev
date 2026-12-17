@@ -28,6 +28,8 @@ ICON = {"bilgi": "ℹ️", "uyari": "⚠️", "acil": "🚨"}
 
 def format_message(analysis, source):
     lines = [f"{ICON[analysis['urgency']]} SismoEv — {config.HOME_NAME}", "", analysis["family_message"]]
+    if (analysis.get("afad") or {}).get("source") == "AFAD (DEMO)":
+        lines[:0] = ["🎓 DEMO SENARYOSU — AFAD kaydı canlandırmadır, gerçek bir deprem değildir.", ""]
     if analysis.get("advice"):
         lines.append("")
         lines += [f"• {a}" for a in analysis["advice"]]
