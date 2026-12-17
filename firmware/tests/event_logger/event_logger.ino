@@ -1,4 +1,4 @@
-// SismoEv test 09 — event logger: measures each shake/knock with both MPU6050s
+// SismoEv test 09 — event logger: measures each shake/knock with both MPU6050s, piezo and spring switch
 // and prints one summary line per event, plus a first-guess decision.
 // The numbers are used to set the real thresholds (docs/detection.md).
 // Serial Monitor 115200.
@@ -8,6 +8,7 @@
 //   tepe M1/M2: strongest shaking of each sensor (m/s2, gravity removed)
 //   ritim     : back-and-forth rate (Hz) of each sensor
 //   anahtar   : did the spring switch fire
+//   piezo     : strongest piezo spike (ADC counts above its resting level, GPIO34)
 
 #include <Wire.h>
 #include <Adafruit_MPU6050.h>
@@ -25,6 +26,9 @@ const float CROSS_HYST   = 0.3;           // m/s2: minimum wiggle counted when m
 const float CROSS_FRAC   = 0.3;           // ...and at least this share of the event's peak
 
 const int SW = 18;
+const int PIEZO = 34;   // analog piezo disk signal
+float piezoBase = 0; bool piezoPrimed = false;
+int piezoPeak = 0;      // biggest spike during the current event
 // Labels can also be set with the buttons: B1 = guclu, B2 = hafif, B3 = vurus (short beep confirms)
 const int BTN_G = 32, BTN_H = 33, BTN_V = 14, BUZZER = 27;
 Adafruit_MPU6050 mpu[2];
@@ -89,6 +93,7 @@ void resetTracks() {
     tr[i].peak = 0; tr[i].samples = tr[i].zeroSamples = 0; tr[i].crossX = tr[i].crossY = 0; tr[i].signX = tr[i].signY = 0;
   }
   swFired = false;
+  piezoPeak = 0;
 }
 
 void finishEvent(unsigned long now) {
@@ -123,8 +128,8 @@ void finishEvent(unsigned long now) {
   for (int i = 0; i < 2; i++) if (ok[i] && !alive[i])
     Serial.printf("  (MPU #%d bu olayda veri vermedi, karara katilmadi)\n", i + 1);
 
-  Serial.printf("[%c] Olay %lu | sure %lu ms | tepe M1 %.1f M2 %.1f | ritim M1 %.1f Hz M2 %.1f Hz | anahtar %s | => %s\n",
-                label, eventNo, dur, tr[0].peak, tr[1].peak, hz[0], hz[1], swFired ? "evet" : "hayir", verdict);
+  Serial.printf("[%c] Olay %lu | sure %lu ms | tepe M1 %.1f M2 %.1f | ritim M1 %.1f Hz M2 %.1f Hz | anahtar %s | piezo %d | => %s\n",
+                label, eventNo, dur, tr[0].peak, tr[1].peak, hz[0], hz[1], swFired ? "evet" : "hayir", piezoPeak, verdict);
 }
 
 void setup() {
@@ -143,6 +148,7 @@ void setup() {
   pinMode(BUZZER, OUTPUT); digitalWrite(BUZZER, LOW);
   pinMode(26, OUTPUT); digitalWrite(26, LOW);   // relay off: the fan's own vibration would disturb the readings
   pinMode(SW, INPUT_PULLUP);
+  analogSetPinAttenuation(PIEZO, ADC_11db);   // full 0-3.3 V range
   attachInterrupt(digitalPinToInterrupt(SW), onSwitch, CHANGE);
   Serial.println("Hazir. 3 sn dokunma (sensorler oturuyor).");
   Serial.println("Her denemeden once etiket sec: B1 = guclu, B2 = hafif, B3 = vurus");
@@ -171,6 +177,18 @@ void loop() {
       Serial.printf("Etiket: %s\n", c == 'g' ? "GUCLU sallama" : c == 'h' ? "HAFIF sallama" : "VURUS");
     }
   }
+  // Piezo spikes are very short, so it is read on every pass, not only at 100 Hz.
+  int raw = analogRead(PIEZO);
+  if (!piezoPrimed) { piezoBase = raw; piezoPrimed = true; }
+  int spike = abs(raw - (int)piezoBase);
+  if (inEvent) piezoPeak = max(piezoPeak, spike);
+  else piezoBase += 0.001f * (raw - piezoBase);   // resting level, updated only while quiet
+  static unsigned long lastPiezoMsg = 0;
+  if (!inEvent && spike > 200 && millis() - lastPiezoMsg > 1000) {   // piezo felt something the MPUs did not
+    Serial.printf("  piezo tek basina: %d\n", spike);
+    lastPiezoMsg = millis();
+  }
+
   static unsigned long next = millis();
   unsigned long now = millis();
   if ((long)(now - next) < 0) return;
