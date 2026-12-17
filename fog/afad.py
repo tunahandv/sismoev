@@ -38,12 +38,14 @@ def felt_radius_km(mag):
     Small quakes are felt only nearby, big ones hundreds of km away. A quake
     outside this radius cannot explain the shaking measured at home.
     """
+    if mag < 2.5:
+        return 0      # practically never felt
     if mag < 3:
-        return 30
+        return 10
     if mag < 4:
-        return 80
+        return 40
     if mag < 5:
-        return 150
+        return 120
     if mag < 6:
         return 300
     return 600
