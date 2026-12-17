@@ -9,6 +9,7 @@ An answer is rejected (and the template message is used instead) when:
   * it claims an AFAD record that does not exist, or calls a knock an earthquake,
   * it contains phone numbers, years or links,
   * an AFAD record exists but its place or magnitude is missing,
+  * it contains a number that is not in the sensor / AFAD data,
   * it mentions a magnitude while AFAD has no record, or a magnitude AFAD did not report.
 """
 import re
@@ -88,6 +89,10 @@ def check(answer, event, afad):
             problems.append(f"AFAD kaydının yeri ({afad['place']}) mesajda yok")
         if mag not in text and mag.replace(".", ",") not in text:
             problems.append(f"AFAD büyüklüğü ({mag}) mesajda yok")
+
+    for num in re.findall(r"\d+(?:[.,]\d+)?", text):
+        if num.replace(",", ".") not in rules.allowed_numbers(event, afad):
+            problems.append(f"sensör/AFAD verisinde olmayan sayı: {num}")
 
     if event.get("_artci") and "artçı" not in text:
         problems.append("bu bir artçı ama mesajda 'artçı' denmemiş")

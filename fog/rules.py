@@ -14,6 +14,66 @@ VERDICTS = ("GUCLU", "HAFIF", "SAHTE")
 VERDICT_TR = {"GUCLU": "güçlü sarsıntı", "HAFIF": "hafif sarsıntı", "SAHTE": "sahte (darbe/vurma)"}
 
 
+# Same thresholds as the ESP32 detector (firmware/tests/alarm_demo).
+MIN_QUAKE_S = 1.0
+MIN_HZ, MAX_HZ = 0.8, 12.0
+AGREE_RATIO = 3.0
+STRONG_PEAK = 3.5
+
+
+def _fmt(x):
+    return f"{x:.1f}".replace(".", ",")
+
+
+def sensor_reasons(event):
+    """Why the device decided as it did, from its own measurements (computed by code).
+
+    The LLM turns these into plain language; it may not add any other number.
+    """
+    dur = (event.get("dur_ms") or 0) / 1000
+    hz = event.get("hz")
+    p1, p2 = event.get("m1_peak") or 0, event.get("m2_peak") or 0
+    reasons = []
+    if dur:
+        reasons.append(f"sarsıntı {_fmt(dur)} sn sürdü: " + (
+            "deprem için yeterince uzun (en az 1 sn)" if dur >= MIN_QUAKE_S else "çok kısa, tek bir darbe gibi"))
+    if hz:
+        reasons.append(f"saniyede yaklaşık {_fmt(hz)} kez salındı ({_fmt(hz)} Hz): " + (
+            "deprem dalgalarına benzer yavaş salınım" if MIN_HZ <= hz <= MAX_HZ else "deprem için fazla hızlı titreşim"))
+    if p1 and p2:
+        ratio = max(p1, p2) / min(p1, p2)
+        reasons.append("iki ivmeölçer benzer şiddet ölçtü (bütün zemin sallandı)" if ratio < AGREE_RATIO else
+                       "ivmeölçerlerden biri diğerinden çok daha güçlü ölçtü (yerel darbe belirtisi)")
+        top = max(p1, p2)
+        reasons.append(f"en yüksek ivme {_fmt(top)} m/s²: " + (
+            "güçlü sarsıntı sınırının üstünde" if top >= STRONG_PEAK else "hafif sarsıntı düzeyinde"))
+    return reasons
+
+
+def allowed_numbers(event, afad):
+    """Every number that may appear in a message about this event."""
+    vals = set()
+    def add(x):
+        if x is None:
+            return
+        vals.update({f"{x:.1f}", str(int(round(x)))})
+    add((event.get("dur_ms") or 0) / 1000)
+    for k in ("hz", "m1_peak", "m2_peak"):
+        add(event.get(k))
+    add(STRONG_PEAK); add(MIN_QUAKE_S)
+    if afad:
+        for k in ("magnitude", "distance_km", "depth_km"):
+            add(afad.get(k))
+    a = event.get("_artci")
+    if a:
+        add(a["ana_deprem"]["buyukluk"])
+        add(a.get("ana_depremden_kac_dk_sonra"))
+        for v in (a.get("evde_olculen_tepe_ivme_m_s2") or {}).values():
+            add(v)
+    vals.add("112")
+    return vals
+
+
 def expected_class(event, afad):
     """The only correct event class for this event."""
     if afad:
@@ -52,6 +112,11 @@ def template_analysis(event, afad):
     else:
         msg = (f"Evdeki sensörler {VERDICT_TR[event['verdict']]} algıladı. "
                "AFAD'da şu an bu sarsıntıya ait bir kayıt yok; durum takip ediliyor.")
+    reasons = sensor_reasons(event)
+    if cls != "gercek_deprem" and reasons:
+        why = reasons[:2] if cls == "belirsiz" else [r for r in reasons if "kısa" in r or "yerel" in r or "hızlı" in r][:2]
+        if why:
+            msg += " Neden: " + "; ".join(r.split(": ")[0] if ": " in r and cls == "belirsiz" else r for r in why) + "."
     if power_cut:
         msg += " Seçili elektrik hattı güvenlik için kesildi; yalnızca evdeki butonla geri açılabilir."
     advice = {
