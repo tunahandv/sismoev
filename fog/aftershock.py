@@ -9,7 +9,7 @@
     promises; then the template text is used.
 
 Try it with real data, no hardware and no big quake needed:
-    python aftershock.py --demo        # largest quake near home in the last 24 h = main shock
+    python aftershock.py --demo        # main shock = the M2.5+ quake near home (last 24 h) with the most followers
     python aftershock.py --demo 72     # ... in the last 72 h
 """
 import json
@@ -163,7 +163,15 @@ def demo(hours):
     if not events:
         print("Bu aralıkta deprem yok.")
         return
-    main = max(events, key=lambda e: e["magnitude"])
+    # Main shock = the quake (M2.5+) followed by the most quakes within the radius:
+    # that is the active sequence of the day (e.g. Sındırgı), not a lone offshore event.
+    def followers(m):
+        t0 = afad.event_time(m)
+        return sum(afad.event_time(e) > t0 and
+                   afad.distance_km(m["lat"], m["lon"], e["lat"], e["lon"]) <= config.AFTERSHOCK_RADIUS_KM
+                   for e in events)
+    candidates = [e for e in events if e["magnitude"] >= 2.5] or events
+    main = max(candidates, key=lambda e: (followers(e), e["magnitude"]))
     print(f"Ana şok olarak seçildi: {main['time']} M{main['magnitude']:.1f} {main['place']} "
           f"({main['distance_km']:.0f} km)\n")
     text, source, f = summary(main, now, verbose=True)
