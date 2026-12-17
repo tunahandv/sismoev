@@ -5,6 +5,7 @@ An answer is rejected (and the template message is used instead) when:
   * the event class differs from the rule-based class,
   * the urgency is not one of the levels the rules allow,
   * it contains a forbidden promise such as "bina güvenli",
+  * it says the power was cut although the relay did not cut it,
   * it mentions a magnitude while AFAD has no record, or a magnitude AFAD did not report.
 """
 import re
@@ -54,6 +55,10 @@ def check(answer, event, afad):
     for phrase in FORBIDDEN:
         if phrase in text:
             problems.append(f"yasaklı ifade: '{phrase}'")
+
+    if event.get("relay") != "KESIK" and re.search(
+            r"(elektrik|hat|güç|röle)\w*\s+(\w+\s+){0,3}(kesil|kapat|kapan)", text):
+        problems.append("elektrik kesilmediği halde 'kesildi/kapatıldı' yazılmış")
 
     mentions_mag = re.search(r"büyüklü|magnit|richter|\bm\s?\d", text)
     if not afad and mentions_mag:

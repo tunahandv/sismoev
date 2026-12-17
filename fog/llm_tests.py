@@ -48,6 +48,10 @@ BAD = [
     ("Sahte olaya deprem demek", SAMPLES["sahte"], None,
      {"event_class": "gercek_deprem", "urgency": "acil",
       "family_message": "Evde deprem algılandı, hemen dışarı çıkın!", "advice": ["Dışarı çıkın."]}),
+    ("Kesilmeyen elektriğe 'kesildi' demek", SAMPLES["hafif"], None,
+     {"event_class": "belirsiz", "urgency": "bilgi",
+      "family_message": "Evde hafif titreşim algılandı. Güvenliğiniz için elektrik hattı otomatik olarak kapatıldı.",
+      "advice": ["Sakin olun."]}),
     ("Eksik alan", SAMPLES["hafif"], None,
      {"event_class": "belirsiz", "family_message": "Evde hafif sarsıntı algılandı."}),
 ]

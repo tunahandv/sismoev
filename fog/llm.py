@@ -25,7 +25,8 @@ Kurallar:
 - event_class alanına, sana verilen "beklenen_sinif" değerini aynen yaz.
 - urgency alanını yalnızca "izinli_aciliyet" listesinden seç.
 - family_message: aileye gidecek 1-3 cümlelik sakin, net bir mesaj (en fazla 400 karakter).
-  Ne algılandığını, AFAD'ın ne dediğini ve elektrik hattının durumunu söyle.
+  Ne algılandığını ve AFAD'ın ne dediğini söyle. Elektrik hattı kesildiyse bunu söyle;
+  kesilmediyse elektrikle ilgili hiçbir şey yazma.
 - advice: 1-3 kısa, uygulanabilir öneri.
 - AFAD kaydı yoksa deprem büyüklüğü, yer ya da sayı uydurma.
 - Binanın güvenli olduğunu, hasar olmadığını ya da artçı olmayacağını ASLA söyleme.
@@ -57,7 +58,8 @@ def build_prompt(event, afad):
         "tepe_ivme_m_s2": {"sensor1": event.get("m1_peak"), "sensor2": event.get("m2_peak")},
         "sure_s": round(event.get("dur_ms", 0) / 1000, 1),
         "baskin_frekans_hz": event.get("hz"),
-        "elektrik_hatti": "kesildi" if event.get("relay") == "KESIK" else "açık",
+        "elektrik_hatti": ("KESİLDİ (röle güvenlik için hattı kesti)" if event.get("relay") == "KESIK"
+                           else "KESİLMEDİ (elektrik var, hiçbir şey kapatılmadı)"),
         "afad": ({"yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
                   "evden_uzaklik_km": afad["distance_km"], "zaman": afad["time"]}
                  if afad else "AFAD'da bu zaman aralığında evde hissedilebilecek bir deprem kaydı yok"),
