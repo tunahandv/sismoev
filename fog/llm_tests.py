@@ -32,7 +32,7 @@ CASES = [
                                      "ana_depremden_kac_dk_sonra": 12,
                                      "evde_olculen_tepe_ivme_m_s2": {"ana_depremde": 5.4, "bu_artcida": 1.7},
                                      "karsilastirma": "ana depremden çok daha hafif"}},
-     {**AFAD_BIG, "id": "T3", "magnitude": 3.9, "distance_km": 47.0, "time": "2026-12-17T21:53:10"}),
+     {**AFAD_BIG, "id": "T3", "magnitude": 3.9, "distance_km": 36.0, "time": "2026-12-17T21:53:10"}),
 ]
 
 # Hand-written bad answers: each one must be rejected by the validator.

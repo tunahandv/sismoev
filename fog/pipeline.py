@@ -82,7 +82,7 @@ def demo_match(event):
     now = datetime.now(timezone.utc).astimezone(_afad.TR).strftime("%Y-%m-%dT%H:%M:%S")
     a = aftershock._active
     if config.DEMO_AFTERSHOCKS and a and a["main"].get("source") == "AFAD (DEMO)":
-        mag = 3.9 if event["verdict"] == "HAFIF" else 4.6
+        mag = 4.2 if event["verdict"] == "HAFIF" else 4.6   # M4+ is felt at ~50 km (afad.felt_radius_km)
         from datetime import timedelta
         t = max(datetime.now(timezone.utc), _afad.event_time(a["main"]) + timedelta(seconds=10))
         now = t.astimezone(_afad.TR).strftime("%Y-%m-%dT%H:%M:%S")
