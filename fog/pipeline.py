@@ -76,9 +76,15 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     _log(f"{device} olay #{event.get('id')}: {event['verdict']} "
          f"(tepe {event.get('m1_peak')}/{event.get('m2_peak')} m/s², {event.get('dur_ms')} ms)")
 
+    late_s = (datetime.now(timezone.utc) - detected_at).total_seconds()
+    late = f"⏱ Bu olay {int(late_s // 60)} dk önce algılandı; cihazın bağlantısı yoktu.\n\n" if late_s > 120 else ""
+    if late:
+        _log(f"geç gelen olay: {late_s:.0f} s önce algılanmış")
+
     if event["verdict"] == "GUCLU":
-        notify.send(f"🚨 SismoEv — {config.HOME_NAME}\n\nEvde güçlü sarsıntı algılandı. "
-                    "Seçili elektrik hattı kesildi, siren çalıyor. AFAD kontrol ediliyor…", "acil")
+        notify.send(f"🚨 SismoEv — {config.HOME_NAME}\n\n{late}Evde güçlü sarsıntı algılandı. "
+                    "Seçili elektrik hattı kesildi" + ("" if late else ", siren çalıyor")
+                    + ". AFAD kontrol ediliyor…", "acil")
 
     if afad_override is not None:          # tests and simulator: skip the real AFAD call
         afad_match, afad_error = afad_override or None, None
@@ -92,7 +98,7 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     analysis = {**analysis, "event_id": event.get("id"), "source": source,
                 "afad": afad_match, "afad_error": afad_error}
 
-    notify.send(notify.format_message(analysis, source), analysis["urgency"])
+    notify.send(late + notify.format_message(analysis, source), analysis["urgency"])
     if publish:
         publish(f"{device}/analysis", analysis)
     db.finish_event(row, afad_match, analysis, source)

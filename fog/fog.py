@@ -49,12 +49,13 @@ def main():
             print(f"MQTT bağlantısı reddedildi: {reason_code}")
             return
         print(f"MQTT bağlandı: {config.MQTT_HOST}:{config.MQTT_PORT}")
+        c.publish(f"{root}/fog/online", "1", qos=1, retain=True)
         c.subscribe([(f"{root}/+/event", 1), (f"{root}/+/status", 1), (f"{root}/+/online", 1)])
         notify.flush()  # internet is back: send anything left in the outbox
 
     def on_message(c, userdata, msg):
         parts = msg.topic.split("/")
-        if len(parts) != 3:
+        if len(parts) != 3 or parts[1] == "fog":
             return
         _, device, kind = parts
         text = msg.payload.decode("utf-8", "replace")
@@ -79,6 +80,8 @@ def main():
             # AFAD waits can take minutes, so each event runs in its own thread.
             threading.Thread(target=_safe_process, args=(device, data, publish), daemon=True).start()
 
+    # The ESP32 watches this: if the fog service is offline it sends a template Telegram itself.
+    client.will_set(f"{root}/fog/online", "0", qos=1, retain=True)
     client.on_connect = on_connect
     client.on_message = on_message
     client.reconnect_delay_set(min_delay=1, max_delay=30)
@@ -93,6 +96,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        client.publish(f"{root}/fog/online", "0", qos=1, retain=True).wait_for_publish(3)
         client.loop_stop()
         client.disconnect()
 

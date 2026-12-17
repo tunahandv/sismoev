@@ -70,9 +70,9 @@ def queue_message(channel, body):
 def pending_messages(channel):
     with _lock:
         rows = _conn.execute(
-            "SELECT id, body, tries FROM outbox WHERE channel=? AND sent_at IS NULL ORDER BY id",
+            "SELECT id, body, tries, created_at FROM outbox WHERE channel=? AND sent_at IS NULL ORDER BY id",
             (channel,)).fetchall()
-    return [(r["id"], json.loads(r["body"]), r["tries"]) for r in rows]
+    return [(r["id"], json.loads(r["body"]), r["tries"], r["created_at"]) for r in rows]
 
 
 def mark_sent(msg_id):
