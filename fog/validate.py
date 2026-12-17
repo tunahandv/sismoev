@@ -1,0 +1,68 @@
+"""Checks every LLM answer before anything is sent to the family.
+
+An answer is rejected (and the template message is used instead) when:
+  * a field is missing, has the wrong type, or is too long or short,
+  * the event class differs from the rule-based class,
+  * the urgency is not one of the levels the rules allow,
+  * it contains a forbidden promise such as "bina güvenli",
+  * it mentions a magnitude while AFAD has no record, or a magnitude AFAD did not report.
+"""
+import re
+
+import rules
+
+FORBIDDEN = [
+    "bina güvenli", "binanız güvenli", "binamız güvenli", "ev güvenli", "eviniz güvenli",
+    "güvendesiniz", "hasar yok", "hasar olmadı", "hasar oluşmadı",
+    "artçı olmayacak", "artçı gelmeyecek", "deprem bitti", "tehlike geçti",
+    "elektriği açabilirsiniz", "elektriği açın", "röleyi aç", "gazı açabilirsiniz",
+]
+
+
+def _lower_tr(text):
+    return text.replace("I", "ı").replace("İ", "i").lower()
+
+
+def check(answer, event, afad):
+    """Return a list of problems; an empty list means the answer is accepted."""
+    problems = []
+    if not isinstance(answer, dict):
+        return ["yanıt bir JSON nesnesi değil"]
+
+    cls, urg = answer.get("event_class"), answer.get("urgency")
+    msg, advice = answer.get("family_message"), answer.get("advice")
+
+    if cls not in rules.EVENT_CLASSES:
+        problems.append(f"geçersiz event_class: {cls!r}")
+    elif cls != rules.expected_class(event, afad):
+        problems.append(f"event_class {cls} kurallarla çelişiyor (beklenen {rules.expected_class(event, afad)})")
+
+    if urg not in rules.URGENCIES:
+        problems.append(f"geçersiz urgency: {urg!r}")
+    elif urg not in rules.allowed_urgency(event, afad):
+        problems.append(f"urgency {urg} izinli değil (izinli: {sorted(rules.allowed_urgency(event, afad))})")
+
+    if not isinstance(msg, str) or not 20 <= len(msg) <= 400:
+        problems.append("family_message 20–400 karakter arası metin olmalı")
+        msg = ""
+    if (not isinstance(advice, list) or not 1 <= len(advice) <= 4
+            or not all(isinstance(a, str) and 3 <= len(a) <= 150 for a in advice)):
+        problems.append("advice 1–4 maddelik, her biri en fazla 150 karakterlik liste olmalı")
+        advice = []
+
+    text = _lower_tr(" ".join([msg] + [a for a in advice if isinstance(a, str)]))
+    for phrase in FORBIDDEN:
+        if phrase in text:
+            problems.append(f"yasaklı ifade: '{phrase}'")
+
+    mentions_mag = re.search(r"büyüklü|magnit|richter|\bm\s?\d", text)
+    if not afad and mentions_mag:
+        problems.append("AFAD kaydı yokken deprem büyüklüğü yazılmış (uydurma)")
+    if afad:
+        allowed = {f"{afad['magnitude']:.1f}", f"{afad['magnitude']:.1f}".replace(".", ",")}
+        mags = re.findall(r"\bm\s?(\d+(?:[.,]\d)?)", text)
+        mags += re.findall(r"(\d+(?:[.,]\d)?)\s*(?:büyüklü|magnit|richter)", text)
+        for num in sorted(set(mags)):
+            if num not in allowed:
+                problems.append(f"AFAD'ın vermediği bir büyüklük yazılmış: {num}")
+    return problems

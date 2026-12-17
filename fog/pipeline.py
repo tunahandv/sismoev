@@ -1,0 +1,104 @@
+"""What the fog service does with one event from the ESP32.
+
+  1. Log the event (SQLite).
+  2. Strong shake: send a quick rule-based alert at once (no waiting for AFAD or the LLM).
+  3. Ask AFAD at the configured delays until a quake that can be felt at home shows up.
+  4. Ask the LLM for the classification and family message, then validate it.
+     Rejected or failed -> use the template message.
+  5. Send to Telegram (urgency decides how) and publish the analysis back over MQTT.
+"""
+import time
+from datetime import datetime, timezone
+
+import afad
+import config
+import db
+import llm
+import notify
+import rules
+import validate
+
+
+def _log(msg):
+    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+
+
+def normalize(event):
+    """Accept the ESP32 payload; fill defaults so the rest of the code can rely on the fields."""
+    event = dict(event)
+    v = str(event.get("verdict", "")).upper().replace("Ü", "U").replace("İ", "I")
+    if v not in rules.VERDICTS:
+        raise ValueError(f"bilinmeyen verdict: {event.get('verdict')!r}")
+    event["verdict"] = v
+    event.setdefault("relay", "KESIK" if v == "GUCLU" else "ACIK")
+    return event
+
+
+def find_afad(detected_at, delays, start):
+    """Return (match or None, error text or None)."""
+    error = None
+    for delay in delays:
+        wait = start + delay - time.monotonic()
+        if wait > 0:
+            _log(f"AFAD için {wait:.0f} s bekleniyor")
+            time.sleep(wait)
+        try:
+            match = afad.verify(detected_at)
+            error = None
+        except Exception as e:  # network down, AFAD down, bad JSON...
+            error = f"AFAD'a ulaşılamadı ({e.__class__.__name__})"
+            _log(error)
+            continue
+        if match:
+            _log(f"AFAD eşleşmesi: M{match['magnitude']:.1f} {match['place']} ({match['distance_km']:.0f} km)")
+            return match, None
+        _log("AFAD: evde hissedilebilecek kayıt yok")
+    return None, error
+
+
+def analyze(event, afad_match):
+    """LLM answer if it passes validation, otherwise the template. Returns (analysis, source, problems)."""
+    try:
+        answer = llm.analyze(event, afad_match)
+    except llm.LLMError as e:
+        _log(f"LLM hatası: {e} -> şablon")
+        return rules.template_analysis(event, afad_match), "template", [str(e)]
+    problems = validate.check(answer, event, afad_match)
+    if problems:
+        _log("LLM yanıtı reddedildi: " + "; ".join(problems) + " -> şablon")
+        return rules.template_analysis(event, afad_match), "template", problems
+    return answer, "llm", []
+
+
+def process(device, raw_event, publish=None, delays=None, afad_override=None):
+    """Handle one event end to end. `publish(subtopic, dict)` sends back over MQTT if given."""
+    start = time.monotonic()
+    event = normalize(raw_event)
+    row = db.add_event(device, event)
+    detected_at = (datetime.fromtimestamp(event["ts"], timezone.utc) if event.get("ts")
+                   else datetime.now(timezone.utc))
+    _log(f"{device} olay #{event.get('id')}: {event['verdict']} "
+         f"(tepe {event.get('m1_peak')}/{event.get('m2_peak')} m/s², {event.get('dur_ms')} ms)")
+
+    if event["verdict"] == "GUCLU":
+        notify.send(f"🚨 SismoEv — {config.HOME_NAME}\n\nEvde güçlü sarsıntı algılandı. "
+                    "Seçili elektrik hattı kesildi, siren çalıyor. AFAD kontrol ediliyor…", "acil")
+
+    if afad_override is not None:          # tests and simulator: skip the real AFAD call
+        afad_match, afad_error = afad_override or None, None
+    else:
+        delays = config.AFAD_CHECK_DELAYS if delays is None else delays
+        if event["verdict"] == "SAHTE":
+            delays = delays[:1]            # a knock: one check is enough
+        afad_match, afad_error = find_afad(detected_at, delays, start)
+
+    analysis, source, problems = analyze(event, afad_match)
+    analysis = {**analysis, "event_id": event.get("id"), "source": source,
+                "afad": afad_match, "afad_error": afad_error}
+
+    notify.send(notify.format_message(analysis, source), analysis["urgency"])
+    if publish:
+        publish(f"{device}/analysis", analysis)
+    db.finish_event(row, afad_match, analysis, source)
+    _log(f"bitti: {analysis['event_class']} / {analysis['urgency']} ({source})")
+    return analysis, problems

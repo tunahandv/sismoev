@@ -1,12 +1,39 @@
 # Fog service (Python)
 
-Runs on a home PC. Planned modules:
+Runs on a home PC. Listens to the ESP32 over MQTT, checks AFAD, asks Gemini for the family
+message, validates it and sends it to Telegram. Works without the ESP32 using `simulate.py`.
 
-- MQTT client (EMQX, TLS)
-- AFAD verification (`apiv2/event/filter`, time window and radius around home)
-- LLM call (Gemini) with JSON schema validation and template fallback
-- SQLite event log
-- Telegram bot (notifications, voice messages)
-- Offline queue
+| File | Does |
+|---|---|
+| `fog.py` | main program: MQTT client, one thread per event |
+| `pipeline.py` | steps for one event: log → quick alert → AFAD → LLM → validate → Telegram/MQTT |
+| `afad.py` | AFAD `apiv2/event/filter` query and "felt at home" match |
+| `rules.py` | rule-based event class, allowed urgency, template messages |
+| `llm.py` | Gemini call with a JSON schema |
+| `validate.py` | rejects LLM answers that break the rules |
+| `notify.py` | Telegram with an offline outbox |
+| `db.py` | SQLite event log and outbox |
+| `simulate.py` | sends sample events instead of the ESP32 |
+| `llm_tests.py` | the 5 LLM test cases + validator tests → `tests/llm_results.md` |
 
-Configuration comes from `../.env` (see `../.env.example`).
+## Setup (Windows)
+
+```
+cd fog
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements.txt
+copy ..\.env.example ..\.env      (then fill in ..\.env)
+```
+
+## Try it
+
+```
+python simulate.py demo --offline         no broker needed
+python notify.py                          Telegram test message
+python llm.py --models                    models your Gemini key can use
+python llm_tests.py                       5 LLM cases
+python afad.py 72                         AFAD events near home in the last 72 h
+python fog.py                             real service (window 1)
+python simulate.py demo                   fake ESP32 over MQTT (window 2)
+```

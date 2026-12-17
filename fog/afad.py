@@ -15,6 +15,8 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
+import config  # noqa: F401  (loads ../.env before the settings below are read)
+
 API = "https://servisnet.afad.gov.tr/apigateway/deprem/apiv2/event/filter"
 HOME_LAT = float(os.getenv("HOME_LAT", "38.49"))
 HOME_LON = float(os.getenv("HOME_LON", "27.70"))

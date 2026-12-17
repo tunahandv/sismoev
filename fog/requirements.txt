@@ -1,1 +1,4 @@
 requests
+python-dotenv
+paho-mqtt>=2.0
+certifi

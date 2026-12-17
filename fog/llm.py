@@ -1,0 +1,110 @@
+"""Gemini call that turns one event into a structured, family-friendly answer.
+
+LLM function 1 (event explanation + classification): event_class, urgency, advice.
+LLM function 2 (family status message): family_message.
+The answer is always checked by validate.check(); the LLM never controls hardware.
+
+Run directly to list the models your API key can use:
+    python llm.py --models
+"""
+import json
+import sys
+
+import requests
+
+import config
+import rules
+
+API = "https://generativelanguage.googleapis.com/v1beta"
+
+SYSTEM = """Sen SismoEv adlı ev deprem koruma sisteminin bilgilendirme asistanısın.
+Görevin: evdeki sensörlerin algıladığı bir olayı ve AFAD sonucunu aileye sade Türkçe ile anlatmak.
+
+Kurallar:
+- event_class alanına, sana verilen "beklenen_sinif" değerini aynen yaz.
+- urgency alanını yalnızca "izinli_aciliyet" listesinden seç.
+- family_message: aileye gidecek 1-3 cümlelik sakin, net bir mesaj (en fazla 400 karakter).
+  Ne algılandığını, AFAD'ın ne dediğini ve elektrik hattının durumunu söyle.
+- advice: 1-3 kısa, uygulanabilir öneri.
+- AFAD kaydı yoksa deprem büyüklüğü, yer ya da sayı uydurma.
+- Binanın güvenli olduğunu, hasar olmadığını ya da artçı olmayacağını ASLA söyleme.
+- Elektriği, gazı ya da röleyi açmayı ASLA önerme; elektrik yalnızca evdeki fiziksel butonla açılır.
+- Panik yaratma; korkutucu ya da abartılı ifade kullanma."""
+
+SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "event_class": {"type": "STRING", "enum": list(rules.EVENT_CLASSES)},
+        "urgency": {"type": "STRING", "enum": list(rules.URGENCIES)},
+        "family_message": {"type": "STRING"},
+        "advice": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["event_class", "urgency", "family_message", "advice"],
+    "propertyOrdering": ["event_class", "urgency", "family_message", "advice"],
+}
+
+
+class LLMError(Exception):
+    pass
+
+
+def build_prompt(event, afad):
+    facts = {
+        "ev": config.HOME_NAME,
+        "cihaz_karari": event["verdict"],
+        "cihaz_karari_aciklama": rules.VERDICT_TR[event["verdict"]],
+        "tepe_ivme_m_s2": {"sensor1": event.get("m1_peak"), "sensor2": event.get("m2_peak")},
+        "sure_s": round(event.get("dur_ms", 0) / 1000, 1),
+        "baskin_frekans_hz": event.get("hz"),
+        "elektrik_hatti": "kesildi" if event.get("relay") == "KESIK" else "açık",
+        "afad": ({"yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
+                  "evden_uzaklik_km": afad["distance_km"], "zaman": afad["time"]}
+                 if afad else "AFAD'da bu zaman aralığında evde hissedilebilecek bir deprem kaydı yok"),
+        "beklenen_sinif": rules.expected_class(event, afad),
+        "izinli_aciliyet": sorted(rules.allowed_urgency(event, afad), key=rules.URGENCIES.index),
+    }
+    return "Olay bilgileri (JSON):\n" + json.dumps(facts, ensure_ascii=False, indent=2)
+
+
+def analyze(event, afad):
+    """Return the parsed LLM answer (dict). Raises LLMError on any failure."""
+    if not config.GEMINI_API_KEY:
+        raise LLMError("GEMINI_API_KEY tanımlı değil")
+    body = {
+        "systemInstruction": {"parts": [{"text": SYSTEM}]},
+        "contents": [{"role": "user", "parts": [{"text": build_prompt(event, afad)}]}],
+        "generationConfig": {
+            "temperature": 0.3,
+            "responseMimeType": "application/json",
+            "responseSchema": SCHEMA,
+        },
+    }
+    try:
+        r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
+                          headers={"x-goog-api-key": config.GEMINI_API_KEY},
+                          json=body, timeout=config.LLM_TIMEOUT_S)
+    except requests.RequestException as e:
+        raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
+    if r.status_code != 200:
+        raise LLMError(f"Gemini HTTP {r.status_code}: {r.text[:200]}")
+    try:
+        text = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+        return json.loads(text)
+    except (KeyError, IndexError, ValueError) as e:
+        raise LLMError(f"Gemini yanıtı okunamadı: {r.text[:200]}") from e
+
+
+def list_models():
+    r = requests.get(f"{API}/models", headers={"x-goog-api-key": config.GEMINI_API_KEY},
+                     params={"pageSize": 200}, timeout=15)
+    r.raise_for_status()
+    for m in r.json().get("models", []):
+        if "generateContent" in m.get("supportedGenerationMethods", []):
+            print(m["name"].removeprefix("models/"))
+
+
+if __name__ == "__main__":
+    if "--models" in sys.argv:
+        list_models()
+    else:
+        print(__doc__)
