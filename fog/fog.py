@@ -8,7 +8,8 @@ Topics (see ../docs/mqtt-topics.md):
     sismoev/<device>/status    ESP32 -> fog   current state (retained)
     sismoev/<device>/online    ESP32 -> fog   "1" / "0" (last will, retained)
     sismoev/<device>/analysis  fog -> ESP32/app   validated LLM or template result
-The fog service never publishes anything that switches the relay, siren or lights.
+    sismoev/<device>/cmd       fog -> ESP32   only {"cmd":"mute"}, after rule checks + user confirmation
+Nothing sent over MQTT can switch the relay or restore power.
 """
 import json
 import ssl
@@ -19,8 +20,10 @@ import certifi
 import paho.mqtt.client as mqtt
 
 import config
+import bot
 import notify
 import pipeline
+import state
 
 
 def make_client(client_id):
@@ -56,7 +59,13 @@ def main():
         _, device, kind = parts
         text = msg.payload.decode("utf-8", "replace")
         if kind == "online":
-            print(f"[{device}] {'çevrim içi' if text == '1' else 'BAĞLANTI KOPTU'}")
+            online = text == "1"
+            print(f"[{device}] {'çevrim içi' if online else 'BAĞLANTI KOPTU'}")
+            was = (state.get(device) or {}).get("online", True)
+            state.update_online(device, online)
+            if was and not online:
+                notify.send(f"📵 SismoEv — {config.HOME_NAME}: cihazla bağlantı koptu. "
+                            "Evdeki koruma (röle, siren) internetsiz de çalışmaya devam eder.", "uyari")
             return
         try:
             data = json.loads(text)
@@ -65,6 +74,7 @@ def main():
             return
         if kind == "status":
             print(f"[{device}] durum: {data}")
+            state.update_status(device, data)
         elif kind == "event":
             # AFAD waits can take minutes, so each event runs in its own thread.
             threading.Thread(target=_safe_process, args=(device, data, publish), daemon=True).start()
@@ -74,6 +84,7 @@ def main():
     client.reconnect_delay_set(min_delay=1, max_delay=30)
     client.connect(config.MQTT_HOST, config.MQTT_PORT, keepalive=30)
     client.loop_start()
+    bot.start(publish)
     print("Fog servisi çalışıyor. Durdurmak için Ctrl+C.")
     try:
         while True:

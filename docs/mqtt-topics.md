@@ -8,9 +8,15 @@ Broker: EMQX Cloud Serverless, TLS on port 8883. Root topic `sismoev`, device id
 | `sismoev/<dev>/status` | ESP32 → fog, app | 1, retained | `{"state":"NORMAL\|UYARI\|ALARM","relay":"ACIK\|KESIK","rssi":-61}` |
 | `sismoev/<dev>/online` | ESP32 (last will) | 1, retained | `"1"` online, `"0"` connection lost |
 | `sismoev/<dev>/analysis` | fog → ESP32, app | 1 | validated LLM or template result (below) |
+| `sismoev/<dev>/cmd` | fog → ESP32 | 1 | only `{"cmd":"mute","id":"…","by":"Tunahan"}` |
 
-There is **no command topic**. Nothing sent over MQTT can switch the relay, siren or lights;
-the ESP32 decides those locally and power is restored only with the physical B1 button.
+The only command is **mute the siren**. It is sent only after: the LLM recognised the intent in a
+Telegram message, the sender is a known family member, the device is online and in ALARM, the siren
+has sounded at least `MUTE_MIN_ALARM_S` seconds, and the user pressed the confirmation button.
+The ESP32 ignores every other command. Muting keeps the power cut and the red LED blinking; a new
+strong shake sounds the siren again. **No remote command can restore power** — only the B1 button.
+
+Status also carries `"muted": true|false` while in ALARM.
 
 ## Event (ESP32 → fog)
 

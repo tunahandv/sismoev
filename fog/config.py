@@ -33,6 +33,13 @@ LLM_TIMEOUT_S = float(_get("LLM_TIMEOUT_S", "45"))
 TELEGRAM_BOT_TOKEN = _get("TELEGRAM_BOT_TOKEN")
 TELEGRAM_CHAT_ID = _get("TELEGRAM_CHAT_ID")
 
+# Who may control the bot (comma-separated Telegram user/chat ids). Empty = TELEGRAM_CHAT_ID only.
+TELEGRAM_ALLOWED_IDS = {x.strip() for x in _get("TELEGRAM_ALLOWED_IDS").split(",") if x.strip()} or (
+    {TELEGRAM_CHAT_ID} if TELEGRAM_CHAT_ID else set())
+# Remote siren mute is allowed only after the siren has sounded this long (people at home heard it).
+MUTE_MIN_ALARM_S = int(_get("MUTE_MIN_ALARM_S", "60"))
+MUTE_CONFIRM_S = 60   # the confirmation button expires after this
+
 # Household (used in the family message)
 HOME_NAME = _get("HOME_NAME", "Ev")
 

@@ -11,6 +11,8 @@ message, validates it and sends it to Telegram. Works without the ESP32 using `s
 | `rules.py` | rule-based event class, allowed urgency, template messages |
 | `llm.py` | Gemini call with a JSON schema |
 | `validate.py` | rejects LLM answers that break the rules |
+| `bot.py` | Telegram bot: questions and remote siren mute (LLM intent → rules → confirm button) |
+| `state.py` | latest device state from MQTT |
 | `notify.py` | Telegram with an offline outbox |
 | `db.py` | SQLite event log and outbox |
 | `simulate.py` | sends sample events instead of the ESP32 |
@@ -36,4 +38,5 @@ python llm_tests.py                       5 LLM cases
 python afad.py 72                         AFAD events near home in the last 72 h
 python fog.py                             real service (window 1)
 python simulate.py demo                   fake ESP32 over MQTT (window 2)
+python simulate.py cihaz                  fake ESP32 in ALARM, obeys the mute command
 ```
