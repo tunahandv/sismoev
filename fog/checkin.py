@@ -80,6 +80,14 @@ def _ask(uid, cid, text):
     _bot().reply(uid, text, buttons=[(label, f"ci:{status}:{cid}") for label, status in BUTTONS])
 
 
+def is_open():
+    return bool(_active and not _active.get("closed"))
+
+
+def current_summary():
+    return summary_text(_active) if _active else "Henüz bir yoklama yapılmadı."
+
+
 def start(event_id=None):
     """Start a check-in (called by the pipeline on a strong shake). Ignored if one is running."""
     global _active

@@ -149,9 +149,12 @@ def handle_text(chat_id, user, text):
         reply(chat_id, text_last_event())
     elif intent == "yoklama":
         import checkin
-        checkin.start()
-        reply(chat_id, f"👪 Aile yoklaması başlatıldı: {len(config.FAMILY)} kişiye \"İyi misin?\" soruldu. "
-                       "Cevaplar geldikçe özet güncellenecek.")
+        if checkin.is_open():
+            reply(chat_id, "👪 Yoklama zaten açık. Şu anki durum:\n\n" + checkin.current_summary())
+        else:
+            checkin.start()
+            reply(chat_id, f"👪 Aile yoklaması başlatıldı: {len(config.FAMILY)} kişiye \"İyi misin?\" soruldu. "
+                           "Cevaplar geldikçe özet güncellenecek.")
     elif intent == "elektrik_ac":
         reply(chat_id, "⚡ Elektrik güvenlik nedeniyle uzaktan açılamaz. Evde biri hattı kontrol edip "
                        "cihazdaki yeşil butona (B1) basarak açabilir.")
