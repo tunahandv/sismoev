@@ -59,6 +59,32 @@ class LLMError(Exception):
     pass
 
 
+def _retry_wait(r, attempt):
+    """Seconds to wait after a 429/503: Google's retryDelay if given, else 5, 15, 30."""
+    try:
+        for d in r.json()["error"].get("details", []):
+            if "retryDelay" in d:
+                return min(60.0, float(d["retryDelay"].rstrip("s")) + 1)
+    except (ValueError, KeyError, AttributeError):
+        pass
+    return (5, 15, 30)[min(attempt, 2)]
+
+
+def _post(body):
+    """POST generateContent; waits and retries on rate limit (429) or overload (503)."""
+    import time
+    for attempt in range(4):
+        try:
+            r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
+                              headers={"x-goog-api-key": config.GEMINI_API_KEY},
+                              json=body, timeout=config.LLM_TIMEOUT_S)
+        except requests.RequestException as e:
+            raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
+        if r.status_code not in (429, 503) or attempt == 3:
+            return r
+        time.sleep(_retry_wait(r, attempt))
+
+
 def build_prompt(event, afad):
     facts = {
         "ev": config.HOME_NAME,
@@ -103,17 +129,7 @@ def analyze(event, afad, previous=None, problems=None):
             "responseSchema": SCHEMA,
         },
     }
-    import time
-    for wait in (0, 5, 15):            # 429 = free-tier rate limit: wait and try again
-        time.sleep(wait)
-        try:
-            r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
-                              headers={"x-goog-api-key": config.GEMINI_API_KEY},
-                              json=body, timeout=config.LLM_TIMEOUT_S)
-        except requests.RequestException as e:
-            raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
-        if r.status_code not in (429, 503):
-            break
+    r = _post(body)
     if r.status_code != 200:
         raise LLMError(f"Gemini HTTP {r.status_code}: {r.text[:200]}")
     try:
@@ -144,20 +160,10 @@ INTENT_SCHEMA = {"type": "OBJECT",
 def _generate(system, contents, schema):
     if not config.GEMINI_API_KEY:
         raise LLMError("GEMINI_API_KEY tanımlı değil")
-    import time
     body = {"systemInstruction": {"parts": [{"text": system}]}, "contents": contents,
             "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json",
                                  "responseSchema": schema}}
-    for wait in (0, 5):
-        time.sleep(wait)
-        try:
-            r = requests.post(f"{API}/models/{config.GEMINI_MODEL}:generateContent",
-                              headers={"x-goog-api-key": config.GEMINI_API_KEY},
-                              json=body, timeout=config.LLM_TIMEOUT_S)
-        except requests.RequestException as e:
-            raise LLMError(f"Gemini'ye ulaşılamadı: {e}") from e
-        if r.status_code not in (429, 503):
-            break
+    r = _post(body)
     if r.status_code != 200:
         raise LLMError(f"Gemini HTTP {r.status_code}: {r.text[:200]}")
     try:
@@ -176,14 +182,16 @@ def parse_intent(text):
                            INTENT_SCHEMA).get("intent")
         if intent in INTENTS:
             return intent, "llm"
-    except LLMError:
-        pass
+        print(f"[niyet] LLM geçersiz niyet döndürdü: {intent!r} -> anahtar kelime")
+    except LLMError as e:
+        print(f"[niyet] LLM kullanılamadı ({str(e)[:80]}) -> anahtar kelime")
     return keyword_intent(text), "kural"
 
 
 def keyword_intent(text):
     t = text.replace("I", "ı").replace("İ", "i").lower()
-    if any(k in t for k in ("sustur", "sesi kes", "sireni kapat", "sesini kapat", "/sustur")):
+    if any(k in t for k in ("sustur", "sesi kes", "/sustur")) or (
+            any(k in t for k in ("siren", "alarm", "ses")) and any(k in t for k in ("kapat", "kes", "durdur", "sus"))):
         return "siren_sustur"
     if any(k in t for k in ("elektriği aç", "elektrigi ac", "röleyi aç", "sigorta")):
         return "elektrik_ac"
@@ -211,13 +219,24 @@ Yalnızca JSON döndür: {"summary": "..."}"""
 SUMMARY_SCHEMA = {"type": "OBJECT", "properties": {"summary": {"type": "STRING"}}, "required": ["summary"]}
 
 
-def family_summary(members):
-    """LLM function 4: family check-in answers -> short summary text (validated by caller).
+def family_summary(members, retries=1):
+    """LLM function 4: family check-in answers -> short summary text that passed validation.
 
     members: list of {"ad": name, "durum": "iyi" | "yardim" | "evde_degil" | "cevap_yok"}
+    One correction is allowed; raises LLMError if no valid summary was produced.
     """
-    facts = json.dumps({"aile": members}, ensure_ascii=False)
-    return _generate(SUMMARY_SYSTEM, [{"role": "user", "parts": [{"text": facts}]}], SUMMARY_SCHEMA).get("summary")
+    import validate
+    contents = [{"role": "user", "parts": [{"text": json.dumps({"aile": members}, ensure_ascii=False)}]}]
+    problems = []
+    for _ in range(retries + 1):
+        text = _generate(SUMMARY_SYSTEM, contents, SUMMARY_SCHEMA).get("summary")
+        problems = validate.check_summary(text, members)
+        if not problems:
+            return text
+        contents += [{"role": "model", "parts": [{"text": json.dumps({"summary": text}, ensure_ascii=False)}]},
+                     {"role": "user", "parts": [{"text": "Bu özet kontrolden geçmedi: " + "; ".join(problems)
+                                                 + ". Listedeki herkesi adıyla yazarak düzelt."}]}]
+    raise LLMError("özet doğrulanamadı: " + "; ".join(problems))
 
 
 def analyze_checked(event, afad, retries=1):
