@@ -15,6 +15,7 @@ message, validates it and sends it to Telegram. Works without the ESP32 using `s
 | `validate.py` | rejects LLM answers that break the rules |
 | `bot.py` | Telegram bot: questions and remote siren mute (LLM intent → rules → confirm button) |
 | `checkin.py` | family check-in after an alarm: İyiyim / Yardım lazım / Evde değilim + LLM summary |
+| `aftershock.py` | aftershock summaries (code computes numbers, LLM writes, validator checks every number) |
 | `state.py` | latest device state from MQTT |
 | `notify.py` | Telegram with an offline outbox |
 | `db.py` | SQLite event log and outbox |
@@ -41,6 +42,7 @@ python llm_tests.py                       5 LLM cases
 python afad.py 72                         AFAD events near home in the last 72 h
 python emsc.py 24                         EMSC events near home
 python latency.py                         publish-delay measurement (leave running)
+python aftershock.py --demo               aftershock summary with today's real data
 python fog.py                             real service (window 1)
 python simulate.py demo                   fake ESP32 over MQTT (window 2)
 python simulate.py cihaz                  fake ESP32 in ALARM, obeys the mute command

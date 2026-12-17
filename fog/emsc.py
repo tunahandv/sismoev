@@ -15,12 +15,13 @@ import afad
 API = "https://www.seismicportal.eu/fdsnws/event/1/query"
 
 
-def fetch_events(start, end, radius_km=afad.RADIUS_KM):
+def fetch_events(start, end, radius_km=afad.RADIUS_KM, center=None):
+    lat0, lon0 = center or (afad.HOME_LAT, afad.HOME_LON)
     params = {
         "format": "json",
         "starttime": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         "endtime": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
-        "lat": afad.HOME_LAT, "lon": afad.HOME_LON,
+        "lat": lat0, "lon": lon0,
         "maxradius": round(radius_km / 111.2, 2),   # degrees
         "orderby": "time",
         "limit": 500,

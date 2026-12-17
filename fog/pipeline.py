@@ -10,6 +10,7 @@
 import time
 from datetime import datetime, timezone
 
+import aftershock
 import afad
 import checkin
 import config
@@ -105,5 +106,7 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     if publish:
         publish(f"{device}/analysis", analysis)
     db.finish_event(row, afad_match, analysis, source)
+    if afad_match and afad_override is None:     # real AFAD-confirmed quake: watch its aftershocks
+        aftershock.start(afad_match)
     _log(f"bitti: {analysis['event_class']} / {analysis['urgency']} ({source})")
     return analysis, problems

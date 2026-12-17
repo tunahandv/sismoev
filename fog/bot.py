@@ -86,6 +86,7 @@ HELP = ("Merhaba! Şunları sorabilirsin:\n"
         "• \"Evde durum ne?\" — cihazın ve elektriğin durumu\n"
         "• \"Son olay neydi?\" — son sarsıntı ve AFAD sonucu\n"
         "• \"Sireni sustur\" — alarm sırasında, evden uzaktayken (onay istenir)\n"
+        "• \"Artçılar ne durumda?\" — doğrulanmış bir depremden sonra artçı özeti\n"
         "• \"Herkes iyi mi?\" — ailedeki herkese \"İyi misin?\" diye sorar\n\n"
         "Elektrik güvenlik nedeniyle yalnızca evdeki butonla geri açılabilir.")
 
@@ -147,6 +148,9 @@ def handle_text(chat_id, user, text):
         reply(chat_id, text_status())
     elif intent == "son_olay":
         reply(chat_id, text_last_event())
+    elif intent == "artci":
+        import aftershock
+        reply(chat_id, aftershock.current())
     elif intent == "yoklama":
         import checkin
         if checkin.is_open():

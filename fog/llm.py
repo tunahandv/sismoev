@@ -139,13 +139,14 @@ def analyze(event, afad, previous=None, problems=None):
         raise LLMError(f"Gemini yanıtı okunamadı: {r.text[:200]}") from e
 
 
-INTENTS = ("siren_sustur", "durum", "son_olay", "yoklama", "elektrik_ac", "yardim", "bilinmiyor")
+INTENTS = ("siren_sustur", "durum", "son_olay", "artci", "yoklama", "elektrik_ac", "yardim", "bilinmiyor")
 
 INTENT_SYSTEM = """SismoEv ev deprem sisteminin Telegram botusun. Kullanıcının mesajından yalnızca NİYETİ çıkar.
 Niyetler:
 - siren_sustur: sireni / alarm sesini susturmak, kapatmak, sesi kesmek istiyor
 - durum: evin / cihazın şu anki durumunu, elektriğin kesik olup olmadığını soruyor
 - son_olay: son sarsıntıyı / son depremi / neden alarm verildiğini soruyor
+- artci: artçı depremleri, depremden sonra kaç sarsıntı olduğunu soruyor
 - yoklama: ailedeki herkesin iyi olup olmadığını öğrenmek, aileye "iyi misiniz" diye sormak istiyor
 - elektrik_ac: elektriği, röleyi, sigortayı geri açmak istiyor
 - yardim: botun neler yapabildiğini soruyor, selam veriyor
@@ -195,6 +196,8 @@ def keyword_intent(text):
         return "siren_sustur"
     if any(k in t for k in ("elektriği aç", "elektrigi ac", "röleyi aç", "sigorta")):
         return "elektrik_ac"
+    if any(k in t for k in ("artçı", "artci", "/artci")):
+        return "artci"
     if any(k in t for k in ("herkes iyi", "yoklama", "/yoklama")):
         return "yoklama"
     if any(k in t for k in ("son olay", "son deprem", "neden alarm", "/son")):

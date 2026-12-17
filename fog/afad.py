@@ -32,6 +32,11 @@ def _utc_to_tr(text):
     return t.astimezone(TR).strftime("%Y-%m-%dT%H:%M:%S")
 
 
+def event_time(e):
+    """Aware datetime of an event dict (its "time" is Turkey local time)."""
+    return datetime.strptime(e["time"][:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=TR)
+
+
 def distance_km(lat1, lon1, lat2, lon2):
     r = 6371.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
@@ -59,13 +64,15 @@ def felt_radius_km(mag):
     return 600
 
 
-def fetch_events(start, end, radius_km=RADIUS_KM, min_mag=None):
-    """Events between start and end (aware datetimes) within radius_km of home."""
+def fetch_events(start, end, radius_km=RADIUS_KM, min_mag=None, center=None):
+    """Events between start and end (aware datetimes) within radius_km of home
+    (or of center=(lat, lon), e.g. an epicentre for aftershocks)."""
+    lat0, lon0 = center or (HOME_LAT, HOME_LON)
     params = {
         "start": start.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
         "end": end.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S"),
-        "lat": HOME_LAT,
-        "lon": HOME_LON,
+        "lat": lat0,
+        "lon": lon0,
         "maxrad": int(radius_km * 1000),  # metres
         "orderby": "timedesc",
         "format": "json",

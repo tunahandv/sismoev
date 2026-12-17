@@ -123,3 +123,40 @@ def check_summary(text, members):
     if re.search(r"\d{4,}|https?://|www\.", t):
         problems.append("telefon numarası ya da web adresi yazılmış")
     return problems
+
+
+PREDICTION = re.compile(
+    r"(büyük|daha büyük|yeni) (bir )?deprem (gelecek|olacak|bekleniyor|yaklaşıyor)"
+    r"|artçı\w*\s+(\w+\s+){0,3}(bitti|bitecek|sona erdi|sona erecek|azalacak|duracak|artacak|kesilecek|gelecek|olacak)\b"
+    r"|(kesinlikle|mutlaka) (olacak|olmayacak)")
+
+
+def check_aftershock(text, f):
+    """Problems with an LLM aftershock summary (empty list = accepted).
+
+    Every number in the text must come from the facts the code computed.
+    """
+    if not isinstance(text, str) or not 10 <= len(text) <= 350:
+        return ["özet 10–350 karakter arası metin olmalı"]
+    t = _lower_tr(text)
+    problems = []
+    b = f.get("en_buyuk_artci")
+    mags = {f"{f['ana_deprem']['buyukluk']:.1f}"} | ({f"{b['buyukluk']:.1f}"} if b else set())
+    ints = {f["artci_sayisi"], f["m3_ve_ustu"], f["m4_ve_ustu"], f["son_1_saatte"], f["yaricap_km"],
+            f["gecen_sure_dk"], f["gecen_sure_dk"] // 60, 1, 3, 4} | ({b["kac_dk_once"]} if b else set())
+    for num in re.findall(r"\d+(?:[.,]\d+)?", t):
+        n = num.replace(",", ".")
+        if n not in mags and not (n.isdigit() and int(n) in ints):
+            problems.append(f"verilerde olmayan sayı: {num}")
+    if f"{f['ana_deprem']['buyukluk']:.1f}" not in t.replace(",", "."):
+        problems.append("ana depremin büyüklüğü yazılmamış")
+    if f["artci_sayisi"] and str(f["artci_sayisi"]) not in re.findall(r"\d+", t):
+        problems.append("artçı sayısı yazılmamış")
+    if b and f"{b['buyukluk']:.1f}" not in t.replace(",", "."):
+        problems.append("en büyük artçının büyüklüğü yazılmamış")
+    if PREDICTION.search(t):
+        problems.append("geleceğe dair tahmin yapılmış")
+    for phrase in FORBIDDEN:
+        if phrase in t:
+            problems.append(f"yasaklı ifade: '{phrase}'")
+    return problems
