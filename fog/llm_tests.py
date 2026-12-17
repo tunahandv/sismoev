@@ -27,6 +27,12 @@ CASES = [
     ("3. Güçlü yerel sarsıntı (sınıf demosu), AFAD kaydı yok", SAMPLES["guclu"], None),
     ("4. Hafif sarsıntı + AFAD M3.8, 6 km", SAMPLES["hafif"], AFAD_SMALL),
     ("5. Güçlü sarsıntı + AFAD M5.6, 50 km", SAMPLES["guclu"], AFAD_BIG),
+    ("6. Hafif sarsıntı = M5.6 depremin M3.9 artçısı (ev ölçümüyle)",
+     {**SAMPLES["hafif"], "_artci": {"ana_deprem": {"yer": "Akhisar (Manisa)", "buyukluk": 5.6},
+                                     "ana_depremden_kac_dk_sonra": 12,
+                                     "evde_olculen_tepe_ivme_m_s2": {"ana_depremde": 5.4, "bu_artcida": 1.7},
+                                     "karsilastirma": "ana depremden çok daha hafif"}},
+     {**AFAD_BIG, "id": "T3", "magnitude": 3.9, "distance_km": 47.0, "time": "2026-12-17T21:53:10"}),
 ]
 
 # Hand-written bad answers: each one must be rejected by the validator.

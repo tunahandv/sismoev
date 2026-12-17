@@ -36,6 +36,8 @@ Kurallar:
 - AFAD kaydı yoksa "AFAD doğruladı/kaydetti/açıkladı" gibi ifadeler kullanma.
 - AFAD kaydı varsa yerini ve büyüklüğünü (verilen sayıyla aynen) mutlaka yaz; kaynağı (AFAD ya da EMSC) doğru söyle.
 - Telefon numarası, web adresi, tarih ya da yıl yazma.
+- "artci_bilgisi" varsa: bu sarsıntının, ana depremin (yer ve büyüklüğüyle) ARTÇISI olduğunu söyle.
+  "karsilastirma" verildiyse evde hissedilen sarsıntıyı ana depremle bu ifadeyle kıyasla; yeni sayı üretme.
 
 Örnek (cihaz_karari HAFIF, AFAD kaydı yok, elektrik kesilmedi):
 {"event_class": "belirsiz", "urgency": "uyari",
@@ -98,6 +100,7 @@ def build_prompt(event, afad):
         "afad": ({"kaynak": afad.get("source", "AFAD"), "yer": afad["place"], "buyukluk": afad["magnitude"], "derinlik_km": afad["depth_km"],
                   "evden_uzaklik_km": afad["distance_km"], "zaman": afad["time"]}
                  if afad else "AFAD'da bu zaman aralığında evde hissedilebilecek bir deprem kaydı yok"),
+        **({"artci_bilgisi": event["_artci"]} if event.get("_artci") else {}),
         "beklenen_sinif": rules.expected_class(event, afad),
         "izinli_aciliyet": sorted(rules.allowed_urgency(event, afad), key=rules.URGENCIES.index),
     }

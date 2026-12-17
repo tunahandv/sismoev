@@ -89,11 +89,17 @@ def check(answer, event, afad):
         if mag not in text and mag.replace(".", ",") not in text:
             problems.append(f"AFAD büyüklüğü ({mag}) mesajda yok")
 
+    if event.get("_artci") and "artçı" not in text:
+        problems.append("bu bir artçı ama mesajda 'artçı' denmemiş")
+
     mentions_mag = re.search(r"büyüklü|magnit|richter|\bm\s?\d", text)
     if not afad and mentions_mag:
         problems.append("AFAD kaydı yokken deprem büyüklüğü yazılmış (uydurma)")
     if afad:
         allowed = {f"{afad['magnitude']:.1f}", f"{afad['magnitude']:.1f}".replace(".", ",")}
+        if event.get("_artci"):
+            m0 = f"{event['_artci']['ana_deprem']['buyukluk']:.1f}"
+            allowed |= {m0, m0.replace(".", ",")}
         mags = re.findall(r"\bm\s?(\d+(?:[.,]\d)?)", text)
         mags += re.findall(r"(\d+(?:[.,]\d)?)\s*(?:büyüklü|magnit|richter)", text)
         for num in sorted(set(mags)):

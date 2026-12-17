@@ -72,7 +72,7 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     """Handle one event end to end. `publish(subtopic, dict)` sends back over MQTT if given."""
     start = time.monotonic()
     event = normalize(raw_event)
-    row = db.add_event(device, event)
+    row = db.add_event(device, {k: v for k, v in event.items() if not k.startswith("_")})
     detected_at = (datetime.fromtimestamp(event["ts"], timezone.utc) if event.get("ts")
                    else datetime.now(timezone.utc))
     _log(f"{device} olay #{event.get('id')}: {event['verdict']} "
@@ -98,6 +98,10 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
             delays = delays[:1]            # a knock: one check is enough
         afad_match, afad_error = find_afad(detected_at, delays, start)
 
+    ctx = aftershock.context_for(afad_match, event) if afad_match else None
+    if ctx:
+        event["_artci"] = ctx
+        _log(f"artçı: M{ctx['ana_deprem']['buyukluk']} {ctx['ana_deprem']['yer']} depreminin artçısı")
     analysis, source, problems = analyze(event, afad_match)
     analysis = {**analysis, "event_id": event.get("id"), "source": source,
                 "afad": afad_match, "afad_error": afad_error}
@@ -106,7 +110,7 @@ def process(device, raw_event, publish=None, delays=None, afad_override=None):
     if publish:
         publish(f"{device}/analysis", analysis)
     db.finish_event(row, afad_match, analysis, source)
-    if afad_match and afad_override is None:     # real AFAD-confirmed quake: watch its aftershocks
-        aftershock.start(afad_match)
+    if afad_match and afad_override is None and not ctx:   # new AFAD-confirmed quake: watch its aftershocks
+        aftershock.start(afad_match, event)
     _log(f"bitti: {analysis['event_class']} / {analysis['urgency']} ({source})")
     return analysis, problems

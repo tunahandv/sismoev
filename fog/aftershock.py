@@ -152,13 +152,44 @@ def format_message(text, source):
 
 # ---- watcher ------------------------------------------------------------------------------
 
-def start(main):
-    """Begin watching aftershocks of an AFAD-confirmed quake (called by the pipeline)."""
+def peak(event):
+    return max(event.get("m1_peak") or 0, event.get("m2_peak") or 0)
+
+
+def in_zone(main, e):
+    return (afad.event_time(e) > afad.event_time(main) and e["id"] != main["id"]
+            and afad.distance_km(main["lat"], main["lon"], e["lat"], e["lon"]) <= radius_km(main["magnitude"]))
+
+
+def context_for(match, home_event):
+    """If an AFAD/EMSC match of a home detection is an aftershock of the watched quake,
+    return the facts the LLM needs to explain it; otherwise None."""
+    a = _active
+    if not a or not match or not in_zone(a["main"], match) or match["magnitude"] > a["main"]["magnitude"]:
+        return None
+    ctx = {"ana_deprem": {"yer": a["main"]["place"], "buyukluk": round(a["main"]["magnitude"], 1)},
+           "ana_depremden_kac_dk_sonra": int((afad.event_time(match) - afad.event_time(a["main"])).total_seconds() // 60)}
+    if a.get("home_peak") and peak(home_event):
+        ctx["evde_olculen_tepe_ivme_m_s2"] = {"ana_depremde": round(a["home_peak"], 1),
+                                             "bu_artcida": round(peak(home_event), 1)}
+        ratio = peak(home_event) / a["home_peak"]
+        ctx["karsilastirma"] = ("ana depremden daha güçlü" if ratio > 1.1 else
+                                "ana depreme yakın" if ratio > 0.7 else
+                                "ana depremin yaklaşık yarısı" if ratio > 0.35 else "ana depremden çok daha hafif")
+    a.setdefault("home_matched", set()).add(match["id"])
+    return ctx
+
+
+def start(main, home_event=None):
+    """Begin watching aftershocks of an AFAD-confirmed quake (called by the pipeline).
+    An aftershock of the quake already being watched does not restart the watch."""
     global _active
     with _lock:
-        if _active and _active["main"]["id"] == main["id"]:
+        if _active and (_active["main"]["id"] == main["id"]
+                        or (in_zone(_active["main"], main) and main["magnitude"] <= _active["main"]["magnitude"])):
             return
-        _active = {"main": main, "last_count": 0, "stop": time.time() + config.AFTERSHOCK_FOR_S}
+        _active = {"main": main, "last_count": 0, "stop": time.time() + config.AFTERSHOCK_FOR_S,
+                   "home_peak": peak(home_event) if home_event else None}
     threading.Thread(target=_watch, args=(_active,), daemon=True).start()
     print(f"[artçı] izleniyor: M{main['magnitude']:.1f} {main['place']}")
 
@@ -169,10 +200,28 @@ def is_important(e):
             or e["magnitude"] >= config.AFTERSHOCK_INSTANT_MAG)
 
 
+def home_detection(e):
+    """The home device event detected within ±2 min of this aftershock, if any."""
+    import db
+    t = afad.event_time(e)
+    for r in db.recent_events(30):
+        got = datetime.fromisoformat(r["received_at"])
+        ev = json.loads(r["payload"])
+        when = datetime.fromtimestamp(ev["ts"], timezone.utc) if ev.get("ts") else got
+        if abs((when - t).total_seconds()) <= 120 and ev.get("verdict") in ("HAFIF", "GUCLU"):
+            return ev
+    return None
+
+
 def instant_text(e):
-    felt = " Evde hissedilmiş olabilir." if e["distance_km"] <= afad.felt_radius_km(e["magnitude"]) else ""
-    return (f"📍 SismoEv — artçı: M{e['magnitude']:.1f}, {e['place']}, evimize {e['distance_km']:.0f} km "
-            f"({e['time'][11:16]}, {e.get('source', 'AFAD')}).{felt}")
+    text = (f"📍 SismoEv — artçı: M{e['magnitude']:.1f}, {e['place']}, evimize {e['distance_km']:.0f} km "
+            f"({e['time'][11:16]}, {e.get('source', 'AFAD')}).")
+    home = home_detection(e)
+    if home:
+        text += f" Evdeki sensörler de algıladı (tepe {peak(home):.1f} m/s²)."
+    elif e["distance_km"] <= afad.felt_radius_km(e["magnitude"]):
+        text += " Evde hissedilebilecek mesafede, ancak evdeki sensörler bir sarsıntı algılamadı."
+    return text
 
 
 def _watch(a):
@@ -193,7 +242,7 @@ def _watch(a):
             seen = {e["id"] for e in shocks}
             continue
         for e in shocks:                                  # instant, rule-based
-            if e["id"] not in seen and is_important(e):
+            if e["id"] not in seen and is_important(e) and e["id"] not in a.get("home_matched", set()):
                 notify.send(instant_text(e), "uyari")
         seen |= {e["id"] for e in shocks}
         if time.time() - last_summary >= config.AFTERSHOCK_EVERY_S and len(shocks) > a["last_count"]:
